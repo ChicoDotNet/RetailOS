@@ -31,6 +31,8 @@
         <StackPanel Spacing="4"><TextBlock Text="Simulador de precios" FontWeight="SemiBold"/><TextBlock Text="Calcula un precio neto según costo, margen y redondeo." TextWrapping="Wrap"/></StackPanel>
        </StackPanel>
       </Button>
+      <Button Content="Abrir herramientas de escritorio (WinForms + WebView2)" Click="OpenCompanion_Click" HorizontalAlignment="Stretch"/>
+      <TextBlock x:Name="CompanionStatus" Text="Usa el paquete híbrido para abrir esta herramienta." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock Text="Los módulos de ventas, inventarios, compras y sucursales se incorporarán en las siguientes iteraciones." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
      </StackPanel>
      <StackPanel x:Name="PricingPage" Visibility="Collapsed" Spacing="12" MaxWidth="480" HorizontalAlignment="Left">

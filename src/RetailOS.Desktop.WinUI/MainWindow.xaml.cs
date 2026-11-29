@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     private readonly AccessibilitySettings accessibility = new();
     private JsonElement themes;
     private bool initialized;
+    private System.Diagnostics.Process? companion;
 
     public MainWindow()
     {
@@ -37,6 +38,35 @@ public sealed partial class MainWindow : Window
     {
         if (!initialized || args.SelectedItem is not NavigationViewItem item || !navigation.TryNavigate(item.Tag as string)) return;
         ShowPage();
+    }
+
+    private void OpenCompanion_Click(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            if (companion is { HasExited: false })
+            {
+                CompanionStatus.Text = "La herramienta ya está abierta; selecciónala en la barra de tareas.";
+                return;
+            }
+            companion?.Dispose();
+            var path = Path.Combine(AppContext.BaseDirectory, "tools", "RetailOS.Desktop.WinForms.exe");
+            if (!File.Exists(path))
+            {
+                CompanionStatus.Text = "La herramienta no está instalada. Ejecuta scripts/run-hybrid.ps1.";
+                return;
+            }
+            companion = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+            {
+                WorkingDirectory = Path.GetDirectoryName(path)!,
+                UseShellExecute = false
+            });
+            CompanionStatus.Text = companion is null ? "No se pudo abrir la herramienta." : "Herramienta abierta en una ventana independiente.";
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            CompanionStatus.Text = "No se pudo iniciar la herramienta. Revisa el paquete de desarrollo.";
+        }
     }
 
     private void Pricing_Click(object sender, RoutedEventArgs args)
