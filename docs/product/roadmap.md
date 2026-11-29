@@ -1,0 +1,112 @@
+# Roadmap I00–I48
+
+Estimación de 48 incrementos de desarrollo y estabilización más I00 documental. No es calendario ni garantía; redistribuir según evidencia, no reducir pruebas. Piloto I12 condicionado a aceptación; I24 Professional, I32 Business, I40 Enterprise, I48 release. Seguridad, pruebas, UX, tenancy y sync comienzan desde I01 y no se difieren hasta hardening.
+
+## Fundamentos y UX
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I01 | Solución, toolchain y CI reproducible |
+| I02 | Tokens, estados y componentes UI |
+| I03 | Shell WinUI 3 y navegación |
+| I04 | Spike WinForms/WinUI/WebView2 y empaque |
+| I05 | SQLite, EF Core, migraciones, Outbox |
+| I06 | Identidad, roles, configuración y alta de sucursal |
+
+## POS operativo
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I07 | Catálogo, SKU, unidades |
+| I08 | Precios, márgenes, redondeo e importación |
+| I09 | Carrito, búsqueda, descuentos, suspensión |
+| I10 | Hardware, báscula, tickets |
+| I11 | Compras básicas e inventario |
+| I12 | Cobro, devoluciones, corte, respaldo y piloto |
+
+## Retail especializado
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I13 | MultiCaja y servicio local |
+| I14 | Compras avanzadas y cuentas por pagar |
+| I15 | Kárdex, PEPS, promedio y valuación |
+| I16 | Lotes, caducidad, FEFO y merma |
+| I17 | Producción y despiece |
+| I18 | Etiquetas y peso variable |
+
+## Professional
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I19 | CRM, historia y segmentación |
+| I20 | Crédito y abonos |
+| I21 | Promociones y combos |
+| I22 | Fidelización y monedero |
+| I23 | CFDI, PAC, factura global, cancelación |
+| I24 | BI, rentabilidad y reportes |
+
+## Business multisucursal
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I25 | Infraestructura cloud y telemetría |
+| I26 | Web API, autenticación, aislamiento |
+| I27 | Bootstrap y catálogos |
+| I28 | Sync incremental, push/pull y cursores |
+| I29 | Idempotencia, conflictos y conciliación |
+| I30 | Traspasos y tránsito |
+| I31 | Back office remoto |
+| I32 | Consolidación multisucursal |
+
+## Enterprise
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I33 | Multiempresa y multi-RFC avanzados |
+| I34 | API externa, webhooks y sandbox |
+| I35 | Tienda electrónica |
+| I36 | Pedidos, entregas, WhatsApp |
+| I37 | MCP |
+| I38 | Asistente IA |
+| I39 | Pronóstico y anomalías |
+| I40 | Licencias, módulos y actualizaciones |
+
+## Estabilización
+
+| Iteración | Resultado verificable previsto |
+|---|---|
+| I41 | Rendimiento |
+| I42 | Resiliencia y recuperación |
+| I43 | Seguridad y aislamiento |
+| I44 | Calidad fiscal y financiera |
+| I45 | UX/UI y accesibilidad |
+| I46 | Certificación hardware |
+| I47 | Migración, docs y onboarding |
+| I48 | Regresión, instalador y release |
+
+## Trazabilidad inicial por módulo
+| Módulo / RF | Iteraciones previstas |
+|---|---|
+| M01 001–010 | I06, I13, I33 |
+| M02 011–026 | I07–08, I18, I23, I47 |
+| M03 027–044 | I09–12, I19, I21, I35–36, I45; autoservicio futuro sujeto a alcance |
+| M04 045–060 | I08, I21 |
+| M05 061–082 | I11, I15–16, I30 |
+| M06 083–094 | I17–18 |
+| M07 095–110 | I11, I14–15, I23, I39 |
+| M08 111–126 | I12, I20, I22, I24, I46 |
+| M09 127–141 | I19–22 |
+| M10 142–158 | I23, I44 |
+| M11 159–178 | I24, I32, I39 |
+| M12 179–192 | I06, I12–13, I19, I24, I39, I43 |
+| M13 193–205 | I10, I18, I46 |
+| M14 206–225 | I05, I25–32, I42 |
+| M15 226–240 | I26, I34–36 |
+| M16 241–250 | I35–36 |
+| M17 251–262 | I37–39 |
+| M18 263–276 | I06, I12, I25, I40, I42, I47–48 |
+
+Mapa preliminar por módulo, no asignación final individual. Refinar historias y dependencias antes de cada I. RF044 autoservicio no comprometido para GA. I01 deberá crear matriz RF→US→test y deuda de alcance restante; no declarar cobertura funcional plena por completar iteraciones.
+
+Escenario orientativo de planeación: 48 × 1–5 días efectivos = 48–240 días; confianza baja hasta medir velocidad, hardware, disponibilidad del PO y PAC. El número de iteraciones es una hipótesis de descomposición, no de esfuerzo uniforme.
