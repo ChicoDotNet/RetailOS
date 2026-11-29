@@ -25,8 +25,11 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
     internal DbSet<PurchaseReceiptRow> PurchaseReceipts => Set<PurchaseReceiptRow>();
     internal DbSet<PurchaseReceiptLineRow> PurchaseReceiptLines => Set<PurchaseReceiptLineRow>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureModel(modelBuilder);
+
+    internal static void ConfigureModel(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
         modelBuilder.Entity<MovementRow>(b =>
         {
             b.ToTable("InventoryMovements");

@@ -174,7 +174,6 @@ internal static class InventoryMigrationModel
 {
     internal static void Build(ModelBuilder modelBuilder)
     {
-        PriceMigrationModel.Build(modelBuilder);
-        InventoryModel.Configure(modelBuilder);
+        LocalDbContext.ConfigureModel(modelBuilder);
     }
 }
