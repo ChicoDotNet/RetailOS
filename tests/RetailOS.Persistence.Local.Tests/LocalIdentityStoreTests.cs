@@ -45,6 +45,8 @@ public sealed class LocalIdentityStoreTests
         Assert.AreEqual(LoginStatus.Success, login.Status);
         Assert.AreEqual(LocalRole.Owner, login.Session!.Role);
         Assert.AreEqual(first, login.Session.Installation);
+        Assert.IsNotNull(await reopened.AuthorizeAsync(login.Session.Token, LocalPermission.ReadCatalog));
+        Assert.AreEqual(LoginStatus.Rejected, (await reopened.LoginAsync("owner", "incorrect")).Status);
         await using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DbPath, Pooling = false }.ToString());
         await c.OpenAsync();
         await using var cmd = c.CreateCommand();
