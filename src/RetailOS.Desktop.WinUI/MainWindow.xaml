@@ -8,6 +8,7 @@
    <NavigationView.MenuItems>
     <NavigationViewItem x:Name="HomeItem" Content="Inicio" Icon="Home" Tag="home"/>
     <NavigationViewItem Content="Simulador de precios" Icon="Calculator" Tag="pricing"/>
+    <NavigationViewItem Content="Catálogo" Icon="Library" Tag="catalog"/>
     <NavigationViewItem Content="Configuración" Icon="Setting" Tag="settings"/>
    </NavigationView.MenuItems>
    <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
@@ -44,6 +45,48 @@
       </ComboBox>
       <Button Content="Calcular precio" Style="{StaticResource AccentButtonStyle}" Click="Calculate_Click" HorizontalAlignment="Stretch"/>
       <TextBlock x:Name="PriceResult" Text="Ingresa los valores y calcula." Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+     <StackPanel x:Name="CatalogPage" Visibility="Collapsed" Spacing="16">
+      <TextBlock x:Name="CatalogFeedback" Text="Inicia sesión para consultar el catálogo." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      <Button x:Name="CatalogSignIn" Content="Ir a cuenta y sucursal" Click="CatalogSignIn_Click"/>
+      <ProgressRing x:Name="CatalogProgress" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Left"/>
+      <StackPanel x:Name="CatalogWorkspace" Visibility="Collapsed" Spacing="12">
+       <TextBox x:Name="CatalogQuery" Header="Buscar por nombre, SKU o código de barras" MaxLength="200"/>
+       <CheckBox x:Name="CatalogInactive" Content="Incluir productos inactivos" Visibility="Collapsed"/>
+       <Button Content="Buscar productos" Click="CatalogSearch_Click"/>
+       <TextBlock x:Name="CatalogCount" TextWrapping="Wrap"/>
+       <ListView x:Name="CatalogList" MaxHeight="300" SelectionMode="Single" DisplayMemberPath="Label" SelectionChanged="CatalogSelection_Changed" AutomationProperties.Name="Resultados del catálogo"/>
+       <StackPanel x:Name="CatalogEditPanel" Visibility="Collapsed" Spacing="12">
+        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+         <StackPanel Spacing="10">
+          <TextBlock Text="Departamentos" Style="{StaticResource SubtitleTextBlockStyle}"/>
+          <TextBox x:Name="DepartmentName" Header="Nuevo departamento" MaxLength="100"/>
+          <Button Content="Agregar departamento" Click="CatalogDepartment_Click"/>
+         </StackPanel>
+        </Border>
+        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+         <StackPanel Spacing="10">
+          <TextBlock x:Name="CatalogEditTitle" Text="Nuevo producto" Style="{StaticResource SubtitleTextBlockStyle}"/>
+          <Button Content="Nuevo producto" Click="CatalogNew_Click"/>
+          <TextBox x:Name="ProductSku" Header="SKU" MaxLength="64"/>
+          <TextBox x:Name="ProductName" Header="Nombre del producto" MaxLength="200"/>
+          <ComboBox x:Name="ProductDepartment" Header="Departamento" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
+          <ComboBox x:Name="ProductKindInput" Header="Tipo de producto" SelectedIndex="0"><ComboBoxItem Content="Mercancía"/><ComboBoxItem Content="Servicio"/></ComboBox>
+          <ComboBox x:Name="ProductDimension" Header="Dimensión" SelectedIndex="0" SelectionChanged="CatalogDimension_Changed"><ComboBoxItem Content="Piezas"/><ComboBoxItem Content="Peso"/><ComboBoxItem Content="Volumen"/><ComboBoxItem Content="Longitud"/></ComboBox>
+          <TextBlock Text="El factor indica cuántas unidades base contiene una unidad: pieza, kg, litro o metro. Por ejemplo, un gramo = 0.001 kg y una caja de 12 piezas = 12." TextWrapping="Wrap"/>
+          <TextBox x:Name="StockSymbol" Header="Unidad de almacén" Text="pza" MaxLength="20"/>
+          <TextBox x:Name="StockFactor" Header="Factor de almacén" Text="1" InputScope="Number"/>
+          <TextBox x:Name="PurchaseSymbol" Header="Unidad de compra" Text="pza" MaxLength="20"/>
+          <TextBox x:Name="PurchaseFactor" Header="Factor de compra" Text="1" InputScope="Number"/>
+          <TextBox x:Name="SaleSymbol" Header="Unidad de venta" Text="pza" MaxLength="20"/>
+          <TextBox x:Name="SaleFactor" Header="Factor de venta" Text="1" InputScope="Number"/>
+          <TextBox x:Name="ProductBarcodes" Header="Códigos de barras (separados por comas)" MaxLength="2100" TextWrapping="Wrap" AcceptsReturn="True"/>
+          <CheckBox x:Name="ProductActive" Content="Producto activo" IsChecked="True"/>
+          <Button Content="Guardar producto" Style="{StaticResource AccentButtonStyle}" Click="CatalogSave_Click"/>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+      </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">
       <TextBlock Text="Apariencia" Style="{StaticResource SubtitleTextBlockStyle}"/>

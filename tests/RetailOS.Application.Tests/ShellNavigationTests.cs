@@ -18,6 +18,8 @@ public sealed class ShellNavigationTests
         Assert.AreEqual(ShellPage.Pricing, navigation.Current);
         Assert.IsTrue(navigation.TryNavigate("settings"));
         Assert.AreEqual(ShellPage.Settings, navigation.Current);
+        Assert.IsTrue(navigation.TryNavigate("catalog"));
+        Assert.AreEqual(ShellPage.Catalog, navigation.Current);
         Assert.IsTrue(navigation.TryNavigate("home"));
         Assert.AreEqual(ShellPage.Home, navigation.Current);
     }

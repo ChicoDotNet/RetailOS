@@ -1,6 +1,6 @@
 namespace RetailOS.Application.Shell;
 
-public enum ShellPage { Home, Pricing, Settings }
+public enum ShellPage { Home, Pricing, Settings, Catalog }
 
 /// <summary>Tracks only available destinations; unknown or unavailable routes never replace the current page.</summary>
 public sealed class ShellNavigation
@@ -14,6 +14,7 @@ public sealed class ShellNavigation
             "home" => ShellPage.Home,
             "pricing" => ShellPage.Pricing,
             "settings" => ShellPage.Settings,
+            "catalog" => ShellPage.Catalog,
             _ => null
         };
         if (next is null) return false;
