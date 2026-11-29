@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using RetailOS.Persistence.Local.Catalog;
 
 namespace RetailOS.Persistence.Local;
 
@@ -6,6 +7,11 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
 {
     internal DbSet<MovementRow> Movements => Set<MovementRow>();
     internal DbSet<OutboxRow> Outbox => Set<OutboxRow>();
+
+    internal DbSet<CatalogDepartmentRow> CatalogDepartments => Set<CatalogDepartmentRow>();
+    internal DbSet<CatalogProductRow> CatalogProducts => Set<CatalogProductRow>();
+    internal DbSet<CatalogCodeRow> CatalogCodes => Set<CatalogCodeRow>();
+    internal DbSet<CatalogHistoryRow> CatalogHistory => Set<CatalogHistoryRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +44,7 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.Acknowledged, x.Sequence });
             b.HasOne<MovementRow>().WithOne().HasForeignKey<OutboxRow>(x => new { x.TenantId, x.BranchId, x.MovementId }).OnDelete(DeleteBehavior.Restrict);
         });
+        CatalogModel.Configure(modelBuilder);
     }
 }
 
