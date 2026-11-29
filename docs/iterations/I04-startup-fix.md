@@ -9,3 +9,6 @@ Regression acceptance:
 - Local Windows QA: run scripts/run-hybrid.ps1; process must remain running and show main window. Check price calculator, WinForms launch, local WebView2 and themes.
 - Script now detects early exit or missing main window and reports exit code. Managed startup logs in LocalAppData/RetailOS/Logs/winui-startup.log; native failure before managed startup may produce no log. Do not publish full logs.
 - No declaration of runtime fix or full UX validation until QA confirms. CI packaging checks alone are not sufficient.
+
+## QA confirmation
+The owner reported that the WinUI application starts, looks good, the calculator works and the price simulator opens. Physical startup regression confirmed resolved for the candidate commit. No assertion of full accessibility, hardware or production certification. CI runs 46223126432 and 46223130457 succeeded. The exact underlying cause was not isolated because several deployment and diagnostic changes were made together.
