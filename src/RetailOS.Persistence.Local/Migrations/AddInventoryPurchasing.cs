@@ -174,6 +174,168 @@ internal static class InventoryMigrationModel
 {
     internal static void Build(ModelBuilder modelBuilder)
     {
-        LocalDbContext.ConfigureModel(modelBuilder);
+        PriceMigrationModel.Build(modelBuilder);
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.WarehouseRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("Id").HasColumnType("TEXT");
+            b.Property<string>("Name").IsRequired().HasColumnType("TEXT");
+            b.Property<string>("NormalizedName").IsRequired().HasColumnType("TEXT");
+            b.Property<bool>("IsDefault").HasColumnType("INTEGER");
+            b.HasKey("TenantId", "BranchId", "Id");
+            b.HasIndex("TenantId", "BranchId", "NormalizedName").IsUnique();
+            b.HasIndex("TenantId", "BranchId", "IsDefault").IsUnique().HasFilter("IsDefault = 1");
+            b.ToTable("InventoryWarehouses");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.SupplierRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("Id").HasColumnType("TEXT");
+            b.Property<string>("Name").IsRequired().HasColumnType("TEXT");
+            b.Property<string>("NormalizedName").IsRequired().HasColumnType("TEXT");
+            b.Property<string>("TaxId").HasColumnType("TEXT");
+            b.Property<string>("Phone").HasColumnType("TEXT");
+            b.Property<string>("Email").HasColumnType("TEXT");
+            b.Property<bool>("Active").HasColumnType("INTEGER");
+            b.Property<Guid>("CreatedBy").HasColumnType("TEXT");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("TEXT");
+            b.HasKey("TenantId", "Id");
+            b.HasIndex("TenantId", "NormalizedName").IsUnique();
+            b.ToTable("Suppliers");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseOrderRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("Id").HasColumnType("TEXT");
+            b.Property<Guid>("SupplierId").HasColumnType("TEXT");
+            b.Property<string>("Number").IsRequired().HasColumnType("TEXT");
+            b.Property<int>("Status").HasColumnType("INTEGER");
+            b.Property<Guid>("CreatedBy").HasColumnType("TEXT");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("TEXT");
+            b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("TEXT");
+            b.HasKey("TenantId", "BranchId", "Id");
+            b.HasIndex("TenantId", "BranchId", "Number").IsUnique();
+            b.HasIndex("TenantId", "BranchId", "SupplierId");
+            b.ToTable("PurchaseOrders");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseOrderLineRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("OrderId").HasColumnType("TEXT");
+            b.Property<Guid>("LineId").HasColumnType("TEXT");
+            b.Property<Guid>("ProductId").HasColumnType("TEXT");
+            b.Property<int>("ProductVersion").HasColumnType("INTEGER");
+            b.Property<string>("PurchaseUnitSymbol").IsRequired().HasColumnType("TEXT");
+            b.Property<decimal>("PurchaseFactorToStock").HasColumnType("TEXT");
+            b.Property<decimal>("OrderedQuantity").HasColumnType("TEXT");
+            b.Property<decimal>("ReceivedQuantity").HasColumnType("TEXT");
+            b.Property<decimal>("UnitCostPerPurchaseUnit").HasColumnType("TEXT");
+            b.HasKey("TenantId", "BranchId", "OrderId", "LineId");
+            b.HasIndex("TenantId", "BranchId", "ProductId");
+            b.ToTable("PurchaseOrderLines");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.InventoryBalanceRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("WarehouseId").HasColumnType("TEXT");
+            b.Property<Guid>("ProductId").HasColumnType("TEXT");
+            b.Property<decimal>("Quantity").HasColumnType("TEXT");
+            b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("TEXT");
+            b.Property<int>("Version").IsConcurrencyToken().HasColumnType("INTEGER");
+            b.HasKey("TenantId", "BranchId", "WarehouseId", "ProductId");
+            b.ToTable("InventoryBalances");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.StockLedgerRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("MovementId").HasColumnType("TEXT");
+            b.Property<Guid>("WarehouseId").HasColumnType("TEXT");
+            b.Property<Guid>("ProductId").HasColumnType("TEXT");
+            b.Property<int>("Kind").HasColumnType("INTEGER");
+            b.Property<decimal>("QuantityDelta").HasColumnType("TEXT");
+            b.Property<decimal?>("CostPerStockUnit").HasColumnType("TEXT");
+            b.Property<Guid?>("ReferenceId").HasColumnType("TEXT");
+            b.Property<string>("Reason").HasColumnType("TEXT");
+            b.Property<Guid>("ActorId").HasColumnType("TEXT");
+            b.Property<DateTimeOffset>("OccurredAtUtc").HasColumnType("TEXT");
+            b.HasKey("TenantId", "BranchId", "MovementId");
+            b.HasIndex("TenantId", "BranchId", "WarehouseId", "ProductId", "OccurredAtUtc");
+            b.ToTable("StockLedger");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseReceiptRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("ReceiptId").HasColumnType("TEXT");
+            b.Property<Guid>("OrderId").HasColumnType("TEXT");
+            b.Property<string>("PayloadHash").IsRequired().HasColumnType("TEXT");
+            b.Property<Guid>("CreatedBy").HasColumnType("TEXT");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("TEXT");
+            b.HasKey("TenantId", "BranchId", "ReceiptId");
+            b.HasIndex("TenantId", "BranchId", "OrderId");
+            b.ToTable("PurchaseReceipts");
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseReceiptLineRow", b =>
+        {
+            b.Property<Guid>("TenantId").HasColumnType("TEXT");
+            b.Property<Guid>("BranchId").HasColumnType("TEXT");
+            b.Property<Guid>("ReceiptId").HasColumnType("TEXT");
+            b.Property<Guid>("LineId").HasColumnType("TEXT");
+            b.Property<Guid>("OrderId").HasColumnType("TEXT");
+            b.Property<Guid>("OrderLineId").HasColumnType("TEXT");
+            b.Property<Guid>("ProductId").HasColumnType("TEXT");
+            b.Property<decimal>("PurchaseQuantity").HasColumnType("TEXT");
+            b.Property<decimal>("StockQuantity").HasColumnType("TEXT");
+            b.Property<decimal>("UnitCostPerStockUnit").HasColumnType("TEXT");
+            b.Property<Guid>("MovementId").HasColumnType("TEXT");
+            b.HasKey("TenantId", "BranchId", "ReceiptId", "LineId");
+            b.ToTable("PurchaseReceiptLines");
+        });
+
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseOrderRow", b =>
+        {
+            b.HasOne("RetailOS.Persistence.Local.Inventory.SupplierRow", null).WithMany()
+                .HasForeignKey("TenantId", "SupplierId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseOrderLineRow", b =>
+        {
+            b.HasOne("RetailOS.Persistence.Local.Inventory.PurchaseOrderRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "OrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            b.HasOne("RetailOS.Persistence.Local.Catalog.CatalogProductRow", null).WithMany()
+                .HasForeignKey("TenantId", "ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.InventoryBalanceRow", b =>
+        {
+            b.HasOne("RetailOS.Persistence.Local.Inventory.WarehouseRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "WarehouseId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            b.HasOne("RetailOS.Persistence.Local.Catalog.CatalogProductRow", null).WithMany()
+                .HasForeignKey("TenantId", "ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.StockLedgerRow", b =>
+        {
+            b.HasOne("RetailOS.Persistence.Local.Inventory.WarehouseRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "WarehouseId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            b.HasOne("RetailOS.Persistence.Local.Catalog.CatalogProductRow", null).WithMany()
+                .HasForeignKey("TenantId", "ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseReceiptRow", b =>
+        {
+            b.HasOne("RetailOS.Persistence.Local.Inventory.PurchaseOrderRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "OrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
+        modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseReceiptLineRow", b =>
+        {
+            b.HasOne("RetailOS.Persistence.Local.Inventory.PurchaseReceiptRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "ReceiptId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            b.HasOne("RetailOS.Persistence.Local.Inventory.PurchaseOrderLineRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "OrderId", "OrderLineId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            b.HasOne("RetailOS.Persistence.Local.Inventory.StockLedgerRow", null).WithMany()
+                .HasForeignKey("TenantId", "BranchId", "MovementId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
     }
 }
