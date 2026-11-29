@@ -18,6 +18,10 @@ public sealed partial class MainWindow : Window
     private JsonElement themes;
     private bool initialized;
     private System.Diagnostics.Process? companion;
+    private RetailOS.Application.Identity.ILocalIdentity? identity;
+    private string? sessionToken;
+    private bool identityBusy;
+    private bool identityLoaded;
 
     public MainWindow()
     {
@@ -43,17 +47,20 @@ public sealed partial class MainWindow : Window
             StartupDiagnostics.Write("MainWindow: accessibility API unavailable", ex);
             accessibility = null;
         }
-        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I03";
+        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I06";
         Navigation.SelectedItem = HomeItem;
         ShowPage();
         ApplyPalette();
         StartupDiagnostics.Write("MainWindow: initialization complete");
+        ShellRoot.Loaded += ShellRoot_Loaded;
+        Closed += (_, _) => identity?.Logout(sessionToken);
     }
 
     private void Navigation_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (!initialized || args.SelectedItem is not NavigationViewItem item || !navigation.TryNavigate(item.Tag as string)) return;
         ShowPage();
+        if (navigation.Current == ShellPage.Settings && identityLoaded && !identityBusy) _ = RefreshIdentitySafeAsync();
     }
 
     private void OpenCompanion_Click(object sender, RoutedEventArgs args)

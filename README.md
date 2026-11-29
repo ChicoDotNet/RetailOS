@@ -2,7 +2,7 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** I05 candidato: shell híbrido y persistencia local; sin aplicación de caja todavía. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I06 candidato: escritorio híbrido, persistencia e identidad local; sin aplicación de caja todavía. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
 - [Visión, alcance y negocio](docs/product/vision.md)
@@ -12,6 +12,7 @@ Plataforma de operación comercial para México: POS offline-first, administraci
 - [ASBN TDD, Git y calidad](docs/engineering/delivery.md)
 - [Roadmap I00–I48](docs/product/roadmap.md)
 - [Sprint 0 y decisiones pendientes](docs/iterations/I00.md)
+- [I06 — Identidad local](docs/iterations/I06.md)
 - [I05 — Persistencia local](docs/iterations/I05.md)
 - [I04 — Escritorio híbrido](docs/iterations/I04.md)
 - [I03 — Shell WinUI](docs/iterations/I03.md)
