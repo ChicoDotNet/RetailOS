@@ -56,6 +56,38 @@
        <Button Content="Buscar productos" Click="CatalogSearch_Click"/>
        <TextBlock x:Name="CatalogCount" TextWrapping="Wrap"/>
        <ListView x:Name="CatalogList" MaxHeight="300" SelectionMode="Single" DisplayMemberPath="Label" SelectionChanged="CatalogSelection_Changed" AutomationProperties.Name="Resultados del catálogo"/>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Listas de precios" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <ComboBox x:Name="PriceListInput" Header="Lista" DisplayMemberPath="Name" HorizontalAlignment="Stretch" SelectionChanged="PriceList_Changed"/>
+         <TextBlock x:Name="PriceProductText" Text="Selecciona un producto de los resultados." TextWrapping="Wrap"/>
+         <TextBox x:Name="QuoteQuantity" Header="Cantidad en unidad de venta" Text="1" InputScope="Number"/>
+         <Button Content="Consultar precio neto" Click="PriceQuote_Click"/>
+         <TextBlock x:Name="PriceFeedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+         <StackPanel x:Name="PriceAdminPanel" Visibility="Collapsed" Spacing="10">
+          <TextBox x:Name="PriceListName" Header="Nueva lista (ej. Menudeo)" MaxLength="100"/>
+          <Button Content="Crear lista" Click="PriceListCreate_Click"/>
+          <TextBlock Text="Nueva regla de precio" FontWeight="SemiBold"/>
+          <TextBlock Text="El costo corresponde a la unidad de almacén. Precio y costo netos, sin impuestos trasladados. Una revisión se agrega al historial; no modifica ventas." TextWrapping="Wrap"/>
+          <TextBox x:Name="RuleCost" Header="Costo por unidad de almacén (MXN)" InputScope="Number"/>
+          <ComboBox x:Name="RuleMethod" Header="Método" SelectedIndex="0"><ComboBoxItem Content="Precio fijo (MXN)"/><ComboBoxItem Content="Margen bruto (%)"/><ComboBoxItem Content="Markup (%)"/></ComboBox>
+          <TextBox x:Name="RuleValue" Header="Importe o porcentaje según método" InputScope="Number"/>
+          <ComboBox x:Name="RuleIncrement" Header="Redondeo ascendente" SelectedIndex="1"><ComboBoxItem Content="$0.01"/><ComboBoxItem Content="$0.50"/><ComboBoxItem Content="$1.00"/></ComboBox>
+          <TextBox x:Name="RuleFloor" Header="Margen mínimo (%)" Text="30" InputScope="Number"/>
+          <TextBox x:Name="RuleMinQty" Header="Cantidad mínima (unidad de venta)" Text="0" InputScope="Number"/>
+          <CheckBox x:Name="RuleBranchOnly" Content="Solo esta sucursal"/>
+          <TextBox x:Name="RuleStart" Header="Vigente desde (ISO 8601 con zona; vacío = ahora)" PlaceholderText="2026-11-29T08:00:00-06:00"/>
+          <TextBox x:Name="RuleEnd" Header="Vigente hasta (ISO 8601 con zona; opcional)"/>
+          <Button Content="Guardar nueva regla" Style="{StaticResource AccentButtonStyle}" Click="PriceRuleSave_Click"/>
+          <TextBlock Text="Importación CSV de altas nuevas" Style="{StaticResource SubtitleTextBlockStyle}"/>
+          <TextBlock Text="Pega el contenido de un CSV UTF-8 separado por comas, con punto decimal. Encabezados: sku,nombre,departamento,unidad,codigo,costo,precio. Unidades: pza, kg, l, m. Guarda códigos como texto en Excel. Se usa la lista elegida y el margen mínimo anterior." TextWrapping="Wrap"/>
+          <TextBox x:Name="CsvInput" Header="Contenido CSV" AcceptsReturn="True" TextWrapping="NoWrap" Height="150" MaxLength="2000000"/>
+          <Button Content="Previsualizar CSV" Click="CsvPreview_Click"/>
+          <TextBlock x:Name="CsvFeedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <Button Content="Importar altas nuevas" Click="CsvImport_Click"/>
+         </StackPanel>
+        </StackPanel>
+       </Border>
        <StackPanel x:Name="CatalogEditPanel" Visibility="Collapsed" Spacing="12">
         <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
          <StackPanel Spacing="10">
