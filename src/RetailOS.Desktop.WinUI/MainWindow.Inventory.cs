@@ -15,6 +15,12 @@ public sealed partial class MainWindow
     private InventoryPurchasingService? inventory;
     private bool inventoryBusy;
     private bool inventoryCanManage;
+    private string? inventorySessionToken;
+    private Guid? pendingReceiptId;
+    private string? pendingReceiptKey;
+    private Guid? pendingAdjustmentId;
+    private string? pendingAdjustmentKey;
+    private DateTimeOffset? pendingAdjustmentAt;
     private ProductEntry? inventoryProduct;
     private PurchaseOrderInfo? selectedPurchaseOrder;
 
@@ -30,6 +36,14 @@ public sealed partial class MainWindow
 
     private void OnInventoryIdentityChanged(AuthenticatedSession? session)
     {
+        var nextToken = session?.Token;
+        if (!string.Equals(inventorySessionToken, nextToken, StringComparison.Ordinal))
+        {
+            inventorySessionToken = nextToken;
+            pendingReceiptId = pendingAdjustmentId = null;
+            pendingReceiptKey = pendingAdjustmentKey = null;
+            pendingAdjustmentAt = null;
+        }
         inventoryCanManage = session is not null &&
             LocalPermissions.Allows(session.Role, LocalPermission.ManagePurchasing) &&
             LocalPermissions.Allows(session.Role, LocalPermission.RecordInventory);
@@ -199,14 +213,25 @@ public sealed partial class MainWindow
         if (!TryInventoryNumber(PurchaseReceiveQtyInput.Text, out var quantity) || quantity <= 0)
         { InventoryFeedback.Text = "Ingresa una cantidad recibida positiva."; return; }
         var order = selectedPurchaseOrder;
-        var command = new ReceiptCommand(Guid.NewGuid(), order.Id, [new(order.Lines[0].Id, quantity)], DateTimeOffset.UtcNow);
+        var line = order.Lines[0];
+        var receiptKey = $"{order.Id:N}|{line.Id:N}|{quantity.ToString("G29", CultureInfo.InvariantCulture)}";
+        if (pendingReceiptKey != receiptKey)
+        {
+            pendingReceiptKey = receiptKey;
+            pendingReceiptId = Guid.NewGuid();
+        }
+        var command = new ReceiptCommand(pendingReceiptId!.Value, order.Id, [new(line.Id, quantity)], DateTimeOffset.UtcNow);
         await RunInventoryAsync(async (service, token) =>
         {
             var result = await Task.Run(() => service.ReceiveAsync(token, command));
             if (token != sessionToken) return;
             InventoryFeedback.Text = InventoryMessage(result.Status, "Recepción registrada y existencias actualizadas.");
             if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
+            {
+                pendingReceiptId = null;
+                pendingReceiptKey = null;
                 await RefreshInventoryAsync(service, token);
+            }
         });
     }
 
@@ -264,15 +289,26 @@ public sealed partial class MainWindow
             "out" => InventoryMovementKind.AdjustmentOut,
             _ => InventoryMovementKind.Opening
         };
-        var draft = new StockAdjustmentDraft(Guid.NewGuid(), product.Product.Id, product.Version, kind,
-            quantity, cost, StockAdjustmentReasonInput.Text, DateTimeOffset.UtcNow);
+        var reason = StockAdjustmentReasonInput.Text.Trim();
+        var adjustmentKey = $"{product.Product.Id:N}|{product.Version}|{kind}|{quantity.ToString("G29", CultureInfo.InvariantCulture)}|{cost?.ToString("G29", CultureInfo.InvariantCulture) ?? ""}|{reason}";
+        if (pendingAdjustmentKey != adjustmentKey)
+        {
+            pendingAdjustmentKey = adjustmentKey;
+            pendingAdjustmentId = Guid.NewGuid();
+            pendingAdjustmentAt = DateTimeOffset.UtcNow;
+        }
+        var draft = new StockAdjustmentDraft(pendingAdjustmentId!.Value, product.Product.Id, product.Version, kind,
+            quantity, cost, reason, pendingAdjustmentAt!.Value);
         await RunInventoryAsync(async (service, token) =>
         {
             var result = await Task.Run(() => service.AdjustAsync(token, draft));
             if (token != sessionToken) return;
             InventoryFeedback.Text = InventoryMessage(result.Status, "Movimiento registrado.");
-            if (result.Status == InventoryStatus.Success)
+            if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
             {
+                pendingAdjustmentId = null;
+                pendingAdjustmentKey = null;
+                pendingAdjustmentAt = null;
                 StockAdjustmentReasonInput.Text = StockAdjustmentCostInput.Text = "";
                 await RefreshStockAsync(service, token, product);
             }
