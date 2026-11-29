@@ -15,4 +15,10 @@
   <Content Include="../../design/preview/preview.css" Link="design/preview/preview.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
   <Content Include="../../design/preview/preview.js" Link="design/preview/preview.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
  </ItemGroup>
+ <!-- WebView2 brings WPF references into WinForms-only applications; avoid WindowsBase version conflicts. -->
+ <Target Name="RetailOSRemoveUnusedWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+   <ItemGroup>
+     <Reference Remove="@(Reference->WithMetadataValue('FileName', 'Microsoft.Web.WebView2.Wpf'))" Condition="'$(UseWPF)' != 'true'" />
+   </ItemGroup>
+ </Target>
 </Project>
