@@ -106,7 +106,7 @@ public sealed partial class MainWindow
             await RefreshIdentitySafeAsync();
             return;
         }
-        if (result.Status != CatalogStatus.Success || departmentResult.Status != CatalogStatus.Success)
+        if (result.Status != CatalogStatus.Success || departmentResult.Status != CatalogStatus.Success || result.Value is null || departmentResult.Value is null)
         {
             CatalogFeedback.Text = "Revisa la búsqueda e intenta nuevamente.";
             return;
@@ -115,7 +115,7 @@ public sealed partial class MainWindow
         ProductDepartment.ItemsSource = departmentResult.Value;
         if (departmentResult.Value is not null)
             ProductDepartment.SelectedItem = departmentResult.Value.FirstOrDefault(d => d.Id == selectedDepartment) ?? departmentResult.Value.FirstOrDefault();
-        CatalogList.ItemsSource = result.Value!.Select(x => new CatalogDisplayRow(x)).ToArray();
+        CatalogList.ItemsSource = result.Value.Select(x => new CatalogDisplayRow(x)).ToArray();
         CatalogCount.Text = result.Value.Count == 100 ? "100 resultados (refina la búsqueda para ver otros productos)." : $"{result.Value.Count} productos encontrados.";
         CatalogFeedback.Text = result.Value.Count == 0 ? "Sin productos para esta búsqueda. Agrega uno si tienes permisos." : "Catálogo local disponible.";
     }

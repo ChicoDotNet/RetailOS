@@ -46,7 +46,7 @@ public sealed class LocalCatalogTests
         var search = await reopened.SearchAsync(newToken, "0012345");
         Assert.AreEqual(CatalogStatus.Success, search.Status);
         Assert.AreEqual(saved.Value.Product.Id, search.Value!.Single().Product.Id);
-        Assert.AreEqual(.750m, search.Value.Single().Product.SaleToStock(750));
+        Assert.AreEqual(.750m, search.Value!.Single().Product.SaleToStock(750));
         Assert.AreEqual(1, (await reopened.SearchAsync(newToken, "BISTEC")).Value!.Count);
         Assert.AreEqual(1, (await reopened.ListDepartmentsAsync(newToken)).Value!.Count);
     }

@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RetailOS.Contracts.Inventory;
 
@@ -41,6 +43,25 @@ public sealed class LocalStoreTests
         Assert.AreEqual("wal", (string?)await sql.ExecuteScalarAsync());
         sql.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129000000_InitialLocalStore';";
         Assert.AreEqual(1L, (long)(await sql.ExecuteScalarAsync())!);
+    }
+
+    [TestMethod]
+    public async Task CatalogMigrationPreservesExistingI05MovementAndOutbox()
+    {
+        Directory.CreateDirectory(folder);
+        var options = new DbContextOptionsBuilder<LocalDbContext>()
+            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = DbPath, Pooling = false, ForeignKeys = true }.ToString())
+            .Options;
+        await using (var previous = new LocalDbContext(options))
+            await previous.GetService<IMigrator>().MigrateAsync("20261129000000_InitialLocalStore");
+
+        var store = new LocalStore(DbPath);
+        Assert.AreEqual(RecordMovementResult.Recorded, await store.RecordAsync(scope, movement));
+        await store.InitializeAsync();
+        Assert.AreEqual(movement, (await store.GetMovementAsync(scope, movement.MovementId))!.Movement);
+        Assert.AreEqual(movement.MovementId, (await store.GetPendingAsync(scope)).Single().EventId);
+        await using var current = new LocalDbContext(options);
+        CollectionAssert.Contains((await current.Database.GetAppliedMigrationsAsync()).ToList(), "20261129010000_AddCatalog");
     }
 
     [TestMethod]
