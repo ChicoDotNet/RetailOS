@@ -1,0 +1,37 @@
+using RetailOS.Contracts.Inventory;
+using RetailOS.Domain.Inventory;
+
+namespace RetailOS.Application.Inventory;
+
+public sealed record SupplierDraft(string Name, string? TaxId = null, string? Phone = null, string? Email = null);
+public sealed record SupplierInfo(Guid Id, string Name, string? TaxId, string? Phone, string? Email, bool Active);
+public sealed record PurchaseOrderLineDraft(Guid ProductId, int ProductVersion, decimal Quantity, decimal UnitCostPerPurchaseUnit);
+public sealed record PurchaseOrderDraft(Guid SupplierId, IReadOnlyList<PurchaseOrderLineDraft> Lines);
+public sealed record PurchaseOrderLineInfo(Guid Id, Guid ProductId, string Sku, string ProductName, int ProductVersion,
+    string PurchaseUnit, decimal PurchaseFactorToStock, decimal OrderedQuantity, decimal ReceivedQuantity,
+    decimal UnitCostPerPurchaseUnit);
+public sealed record PurchaseOrderInfo(Guid Id, string Number, Guid SupplierId, string SupplierName,
+    PurchaseOrderStatus Status, IReadOnlyList<PurchaseOrderLineInfo> Lines, DateTimeOffset CreatedAtUtc);
+public sealed record ReceiptLineDraft(Guid OrderLineId, decimal Quantity);
+public sealed record ReceiptCommand(Guid ReceiptId, Guid OrderId, IReadOnlyList<ReceiptLineDraft> Lines, DateTimeOffset ReceivedAtUtc);
+public sealed record StockAdjustmentDraft(Guid MovementId, Guid ProductId, int ProductVersion,
+    InventoryMovementKind Kind, decimal Quantity, decimal? CostPerStockUnit, string Reason, DateTimeOffset OccurredAtUtc);
+public sealed record StockInfo(Guid ProductId, string Sku, string ProductName, string Unit, string Warehouse,
+    decimal Quantity, DateTimeOffset UpdatedAtUtc);
+public sealed record StockMovementInfo(Guid Id, InventoryMovementKind Kind, decimal QuantityDelta, string Unit,
+    decimal? CostPerStockUnit, Guid? ReferenceId, string? Reason, Guid ActorId, DateTimeOffset OccurredAtUtc);
+
+public enum InventoryStatus { Success, Denied, Invalid, Duplicate, NotFound, VersionConflict, InsufficientStock, Conflict, AlreadyRecorded }
+public sealed record InventoryResult<T>(InventoryStatus Status, T? Value) where T : class;
+
+public interface IInventoryPurchasingRepository
+{
+    Task<InventoryResult<SupplierInfo>> CreateSupplierAsync(CatalogActor actor, SupplierDraft draft, CancellationToken ct = default);
+    Task<IReadOnlyList<SupplierInfo>> ListSuppliersAsync(Guid tenantId, CancellationToken ct = default);
+    Task<InventoryResult<PurchaseOrderInfo>> CreateOrderAsync(CatalogActor actor, Guid branchId, PurchaseOrderDraft draft, CancellationToken ct = default);
+    Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default);
+    Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default);
+    Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default);
+    Task<InventoryResult<StockInfo>> GetStockAsync(Guid tenantId, Guid branchId, Guid productId, CancellationToken ct = default);
+    Task<IReadOnlyList<StockMovementInfo>> GetLedgerAsync(Guid tenantId, Guid branchId, Guid productId, int limit, CancellationToken ct = default);
+}
