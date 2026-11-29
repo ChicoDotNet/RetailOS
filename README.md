@@ -12,6 +12,8 @@ Plataforma de operación comercial para México: POS offline-first, administraci
 - [ASBN TDD, Git y calidad](docs/engineering/delivery.md)
 - [Roadmap I00–I48](docs/product/roadmap.md)
 - [Sprint 0 y decisiones pendientes](docs/iterations/I00.md)
+- [Referencia visual I02](design/README.md)
+- [I02 — Sistema de diseño](docs/iterations/I02.md)
 - [I01 — Solución inicial](docs/iterations/I01.md)
 - [Trazabilidad](docs/engineering/traceability.md)
 - [Guía para colaboradores y agentes](AGENTS.md)
