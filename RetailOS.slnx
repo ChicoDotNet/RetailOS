@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="src/RetailOS.Domain/RetailOS.Domain.csproj" />
+  <Project Path="src/RetailOS.Application/RetailOS.Application.csproj" />
+  <Project Path="src/RetailOS.Contracts/RetailOS.Contracts.csproj" />
+  <Project Path="tests/RetailOS.Domain.Tests/RetailOS.Domain.Tests.csproj" />
+  <Project Path="src/RetailOS.Desktop.WinUI/RetailOS.Desktop.WinUI.csproj" />
+  <Project Path="tests/RetailOS.Application.Tests/RetailOS.Application.Tests.csproj" />
+  <Project Path="src/RetailOS.Desktop.WinForms/RetailOS.Desktop.WinForms.csproj" />
+  <Project Path="src/RetailOS.Persistence.Local/RetailOS.Persistence.Local.csproj" />
+  <Project Path="tests/RetailOS.Persistence.Local.Tests/RetailOS.Persistence.Local.Tests.csproj" />
+</Solution>

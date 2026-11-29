@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+  <UseWindowsForms>true</UseWindowsForms>
+  <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  <PlatformTarget>x64</PlatformTarget>
+  <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+ </PropertyGroup>
+ <ItemGroup>
+  <PackageReference Include="Microsoft.Web.WebView2"/>
+  <ProjectReference Include="../RetailOS.Application/RetailOS.Application.csproj"/>
+  <Content Include="../../design/tokens.json" Link="design/tokens.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  <Content Include="../../design/preview/index.html" Link="design/preview/index.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  <Content Include="../../design/preview/preview.css" Link="design/preview/preview.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  <Content Include="../../design/preview/preview.js" Link="design/preview/preview.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+ </ItemGroup>
+ <!-- WebView2 brings WPF references into WinForms-only applications; avoid WindowsBase version conflicts. -->
+ <Target Name="RetailOSRemoveUnusedWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+   <ItemGroup>
+     <Reference Remove="@(Reference->WithMetadataValue('FileName', 'Microsoft.Web.WebView2.Wpf'))" Condition="'$(UseWPF)' != 'true'" />
+   </ItemGroup>
+ </Target>
+</Project>

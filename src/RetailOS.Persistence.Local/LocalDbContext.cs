@@ -1,0 +1,66 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace RetailOS.Persistence.Local;
+
+public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : DbContext(options)
+{
+    internal DbSet<MovementRow> Movements => Set<MovementRow>();
+    internal DbSet<OutboxRow> Outbox => Set<OutboxRow>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<MovementRow>(b =>
+        {
+            b.ToTable("InventoryMovements");
+            b.HasKey(x => new { x.TenantId, x.BranchId, x.MovementId });
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.BranchId).HasColumnType("TEXT");
+            b.Property(x => x.MovementId).HasColumnType("TEXT");
+            b.Property(x => x.DeviceId).HasColumnType("TEXT");
+            b.Property(x => x.ProductId).HasColumnType("TEXT");
+            b.Property(x => x.Quantity).HasColumnType("TEXT");
+            b.Property(x => x.OccurredAtUtc).HasColumnType("TEXT");
+        });
+        modelBuilder.Entity<OutboxRow>(b =>
+        {
+            b.ToTable("Outbox");
+            b.HasKey(x => x.Sequence);
+            b.Property(x => x.Sequence).ValueGeneratedOnAdd().HasColumnType("INTEGER");
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.BranchId).HasColumnType("TEXT");
+            b.Property(x => x.MovementId).HasColumnType("TEXT");
+            b.Property(x => x.DeviceId).HasColumnType("TEXT");
+            b.Property(x => x.Kind).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.Payload).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.OccurredAtUtc).HasColumnType("TEXT");
+            b.Property(x => x.Acknowledged).HasColumnType("INTEGER");
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.MovementId }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.Acknowledged, x.Sequence });
+            b.HasOne<MovementRow>().WithOne().HasForeignKey<OutboxRow>(x => new { x.TenantId, x.BranchId, x.MovementId }).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+}
+
+internal sealed class MovementRow
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid MovementId { get; set; }
+    public Guid DeviceId { get; set; }
+    public Guid ProductId { get; set; }
+    public decimal Quantity { get; set; }
+    public DateTimeOffset OccurredAtUtc { get; set; }
+}
+
+internal sealed class OutboxRow
+{
+    public long Sequence { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid MovementId { get; set; }
+    public Guid DeviceId { get; set; }
+    public string Kind { get; set; } = "";
+    public string Payload { get; set; } = "";
+    public DateTimeOffset OccurredAtUtc { get; set; }
+    public bool Acknowledged { get; set; }
+}
