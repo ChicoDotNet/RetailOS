@@ -2,7 +2,7 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** Sprint 0 documental; no existe aún aplicación ejecutable ni promesa de cumplimiento o disponibilidad. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I01: solución inicial y regla de precios; candidato de desarrollo, sin aplicación de caja todavía. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
 - [Visión, alcance y negocio](docs/product/vision.md)
@@ -12,9 +12,11 @@ Plataforma de operación comercial para México: POS offline-first, administraci
 - [ASBN TDD, Git y calidad](docs/engineering/delivery.md)
 - [Roadmap I00–I48](docs/product/roadmap.md)
 - [Sprint 0 y decisiones pendientes](docs/iterations/I00.md)
+- [I01 — Solución inicial](docs/iterations/I01.md)
+- [Trazabilidad](docs/engineering/traceability.md)
 - [Guía para colaboradores y agentes](AGENTS.md)
 
 ## Desarrollo
-La solución .NET, toolchain, CI y pruebas se inicializarán en I01. No existen comandos de compilación válidos todavía. Las ramas de trabajo parten de dev; feature → dev → main mediante PR y squash. Ver política de integración antes de publicar.
+Instala .NET SDK 11.0.100 y PowerShell 7. Ejecuta `pwsh -File scripts/verify.ps1` (restore, build, test y cobertura). Para pruebas rápidas: `dotnet test RetailOS.slnx`. Evidencia en `artifacts/test-results`. CI requiere confirmación remota; no usar con ventas reales. Las ramas de trabajo parten de dev; feature → dev → main mediante PR y squash. Ver política de integración antes de publicar.
 
 La licencia existente del repositorio se conserva; el modelo comercial es una hipótesis y deberá respetarla.
