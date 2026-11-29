@@ -21,59 +21,100 @@ public sealed partial class MainWindow
         await RunIdentityAsync(async () =>
         {
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "identity.db");
-            identity = await Task.Run(() => new LocalIdentityStore(path));
-            await Task.Run(() => identity.InitializeAsync());
+            StartupDiagnostics.Write("Identity initialization: LocalApplicationData/RetailOS/Data/identity.db");
+            if (!identityLoaded || identity is null)
+            {
+                var store = await Task.Run(() => new LocalIdentityStore(path));
+                await Task.Run(() => store.InitializeAsync());
+                identity = store;
+            }
             identityLoaded = true;
             RetryIdentityButton.Visibility = Visibility.Collapsed;
             await RefreshIdentityAsync();
-            IdentityFeedback.Text = "Configuración local disponible.";
-        });
+            NotifyIdentity(new(IdentityNoticeKind.Info, "Almacenamiento local disponible", "La conexión SQLite está lista. Configura la sucursal o inicia sesión."));
+        }, "initialize");
     }
 
-    private async Task RunIdentityAsync(Func<Task> action)
+    private async Task RunIdentityAsync(Func<Task> action, string operation = "identity")
     {
         if (identityBusy) return;
         identityBusy = true;
-        SetupPanel.IsHitTestVisible = LoginPanel.IsHitTestVisible = SessionPanel.IsHitTestVisible = false;
-        SetIdentityControlsEnabled(false);
-        RetryIdentityButton.IsEnabled = false;
-        try { await action(); }
-        catch (ArgumentException)
+        var reference = Guid.NewGuid().ToString("N")[..8];
+        StartupDiagnostics.Write($"Identity {operation} started [{reference}]");
+        try
         {
-            IdentityFeedback.Text = "Revisa los nombres, el usuario y la longitud de la contraseña.";
+            SetIdentityControlsEnabled(false);
+            IdentityProgress.IsActive = true;
+            IdentityProgress.Visibility = Visibility.Visible;
+            NotifyIdentity(new(IdentityNoticeKind.Info, "Procesando", "Operación local en curso…"));
+            await action();
+            StartupDiagnostics.Write($"Identity {operation} returned [{reference}]");
+        }
+        catch (ArgumentException ex)
+        {
+            NotifyIdentity(RetailOS.Application.Identity.IdentityFeedback.Validation(ex));
+            StartupDiagnostics.Write($"Identity {operation} validation rejected [{reference}]");
         }
         catch (Exception ex)
         {
             // Do not write exception messages or form values into diagnostic logs.
-            StartupDiagnostics.Write("Identity operation failed: " + ex.GetType().Name);
-            IdentityFeedback.Text = "No se pudo confirmar la operación local. Reintenta; si persiste, consulta soporte.";
+            StartupDiagnostics.Write($"Identity {operation} failed [{reference}] | {ex.GetType().FullName} | 0x{ex.HResult:X8}");
+            NotifyIdentity(new(IdentityNoticeKind.Error, "Error de operación local", $"No se pudo confirmar la operación. Consulta el registro de diagnóstico. Referencia: {reference}."));
+            RetryIdentityButton.Visibility = Visibility.Visible;
             if (!identityLoaded)
             {
-                RetryIdentityButton.Visibility = Visibility.Visible;
                 InstallationStatus.Text = "Almacenamiento local no disponible. Las herramientas de demostración siguen disponibles.";
             }
         }
         finally
         {
             identityBusy = false;
-            SetupPanel.IsHitTestVisible = LoginPanel.IsHitTestVisible = SessionPanel.IsHitTestVisible = true;
             SetIdentityControlsEnabled(true);
-            RetryIdentityButton.IsEnabled = true;
+            IdentityProgress.IsActive = false;
+            IdentityProgress.Visibility = Visibility.Collapsed;
         }
     }
 
     private void SetIdentityControlsEnabled(bool enabled)
     {
-        static void Visit(DependencyObject node, bool value)
-        {
-            if (node is Control control) control.IsEnabled = value;
-            var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++) Visit(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i), value);
-        }
-        foreach (var panel in new[] { SetupPanel, LoginPanel, SessionPanel }) Visit(panel, enabled);
+        // Never mutate template children or internal WinUI controls.
+        foreach (var control in new Control[] { CompanyInput, BranchInput, OwnerInput, OwnerPassword, OwnerConfirm,
+            ProvisionButton, LoginUsername, LoginPassword, LoginButton, LogoutButton, NewUsername, NewPassword,
+            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton })
+            control.IsEnabled = enabled;
     }
 
-    private Task RefreshIdentitySafeAsync() => RunIdentityAsync(RefreshIdentityAsync);
+    private void NotifyIdentity(IdentityNotice notice)
+    {
+        IdentityFeedback.Text = notice.Message;
+        IdentityNoticeBar.Title = notice.Title;
+        IdentityNoticeBar.Message = notice.Message;
+        IdentityNoticeBar.Severity = notice.Kind switch
+        {
+            IdentityNoticeKind.Success => InfoBarSeverity.Success,
+            IdentityNoticeKind.Warning => InfoBarSeverity.Warning,
+            IdentityNoticeKind.Error => InfoBarSeverity.Error,
+            _ => InfoBarSeverity.Informational
+        };
+        IdentityNoticeBar.IsClosable = notice.Kind != IdentityNoticeKind.Info;
+        IdentityNoticeBar.IsOpen = true;
+    }
+
+    private bool RequireIdentity(bool requireSession = false)
+    {
+        if (identityBusy) return false;
+        if (identity is not null && identityLoaded && (!requireSession || sessionToken is not null)) return true;
+        NotifyIdentity(new(IdentityNoticeKind.Warning, "Acceso local no disponible",
+            requireSession ? "Inicia sesión antes de realizar esta operación." : "Reintenta la conexión local antes de continuar."));
+        if (!identityLoaded) RetryIdentityButton.Visibility = Visibility.Visible;
+        return false;
+    }
+
+    private Task RefreshIdentitySafeAsync() => RunIdentityAsync(async () =>
+    {
+        await RefreshIdentityAsync();
+        NotifyIdentity(new(IdentityNoticeKind.Info, "Estado local actualizado", sessionToken is null ? "No hay sesión activa." : "Sesión local verificada."));
+    }, "refresh");
 
     private async Task RefreshIdentityAsync()
     {
@@ -97,74 +138,77 @@ public sealed partial class MainWindow
 
     private async void Provision_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || identityBusy) return;
+        if (!RequireIdentity()) return;
         var password = OwnerPassword.Password;
         var confirm = OwnerConfirm.Password;
-        OwnerPassword.Password = OwnerConfirm.Password = "";
         if (!string.Equals(password, confirm, StringComparison.Ordinal))
-        { IdentityFeedback.Text = "Las contraseñas no coinciden."; return; }
+        { NotifyIdentity(new(IdentityNoticeKind.Warning, "Contraseñas distintas", "Las contraseñas no coinciden.")); return; }
+        OwnerPassword.Password = OwnerConfirm.Password = "";
         var request = new ProvisionRequest(CompanyInput.Text, BranchInput.Text, OwnerInput.Text, password);
         await RunIdentityAsync(async () =>
         {
-            var created = await Task.Run(() => identity.ProvisionAsync(request));
+            var created = await Task.Run(() => identity!.ProvisionAsync(request));
             LoginUsername.Text = request.Username.Trim();
             await RefreshIdentityAsync();
-            IdentityFeedback.Text = created ? "Sucursal configurada. Inicia sesión con tu contraseña." : "La estación ya está configurada. Inicia sesión.";
-        });
+            var persisted = await Task.Run(() => identity!.GetInstallationAsync());
+            NotifyIdentity(RetailOS.Application.Identity.IdentityFeedback.Provision(created, persisted is not null));
+            StartupDiagnostics.Write($"Identity provision outcome: created={created}; installationPresent={persisted is not null}");
+        }, "provision");
+        if (LoginPanel.Visibility == Visibility.Visible) LoginPassword.Focus(FocusState.Programmatic);
     }
 
     private async void Login_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || identityBusy) return;
+        if (!RequireIdentity()) return;
         var username = LoginUsername.Text;
         var password = LoginPassword.Password;
         LoginPassword.Password = "";
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+        { NotifyIdentity(new(IdentityNoticeKind.Warning, "Credenciales requeridas", "Escribe usuario y contraseña.")); return; }
         await RunIdentityAsync(async () =>
         {
-            var login = await Task.Run(() => identity.LoginAsync(username, password));
+            var login = await Task.Run(() => identity!.LoginAsync(username, password));
             sessionToken = login.Session?.Token;
             await RefreshIdentityAsync();
-            IdentityFeedback.Text = login.Status switch
-            {
-                LoginStatus.Success => "Sesión iniciada.",
-                LoginStatus.Locked => "Acceso temporalmente bloqueado. Intenta más tarde.",
-                _ => "No se pudo iniciar sesión. Revisa las credenciales."
-            };
-        });
+            NotifyIdentity(RetailOS.Application.Identity.IdentityFeedback.Login(login.Status, sessionToken is not null));
+            StartupDiagnostics.Write($"Identity login outcome: {login.Status}; authorized={sessionToken is not null}");
+        }, "login");
+        if (sessionToken is null && LoginPanel.Visibility == Visibility.Visible) LoginPassword.Focus(FocusState.Programmatic);
     }
 
     private async void Logout_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || identityBusy) return;
+        if (!RequireIdentity(true)) return;
         await RunIdentityAsync(async () =>
         {
-            identity.Logout(sessionToken);
+            identity!.Logout(sessionToken);
             sessionToken = null;
             NewPassword.Password = "";
             await RefreshIdentityAsync();
-            IdentityFeedback.Text = "Sesión cerrada.";
-        });
+            NotifyIdentity(new(IdentityNoticeKind.Success, "Sesión cerrada", "El acceso local ha sido revocado."));
+        }, "logout");
     }
 
     private async void CreateUser_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || sessionToken is null || identityBusy) return;
+        if (!RequireIdentity(true)) return;
         var token = sessionToken;
         var role = (NewRole.SelectedItem as ComboBoxItem)?.Tag as string == "manager" ? LocalRole.Manager : LocalRole.Cashier;
         var request = new CreateUserRequest(NewUsername.Text, NewPassword.Password, role);
         NewPassword.Password = "";
         await RunIdentityAsync(async () =>
         {
-            var created = await Task.Run(() => identity.CreateUserAsync(token, request));
+            var created = await Task.Run(() => identity!.CreateUserAsync(token!, request));
             await RefreshIdentityAsync();
-            IdentityFeedback.Text = created ? "Usuario creado." : "No se creó el usuario. Revisa permisos o nombre duplicado.";
+            NotifyIdentity(new(created ? IdentityNoticeKind.Success : IdentityNoticeKind.Warning,
+                created ? "Usuario creado" : "Usuario no creado", created ? "El usuario se guardó localmente." : "Revisa permisos o nombre duplicado."));
             if (created) NewUsername.Text = "";
-        });
+        }, "create-user");
     }
 
     private async void DisableUser_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || sessionToken is null || identityBusy) return;
+        if (!RequireIdentity(true)) return;
         var token = sessionToken;
         var username = DisableUsername.Text;
         await RunIdentityAsync(async () =>
@@ -178,11 +222,13 @@ public sealed partial class MainWindow
                 CloseButtonText = "Cancelar",
                 DefaultButton = ContentDialogButton.Close
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            var disabled = await Task.Run(() => identity.DisableUserAsync(token, username));
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            { NotifyIdentity(new(IdentityNoticeKind.Info, "Cancelado", "No se modificó el acceso.")); return; }
+            var disabled = await Task.Run(() => identity!.DisableUserAsync(token!, username));
             await RefreshIdentityAsync();
-            IdentityFeedback.Text = disabled ? "Usuario desactivado." : "No se desactivó el usuario. Verifica el nombre y los permisos.";
+            NotifyIdentity(new(disabled ? IdentityNoticeKind.Success : IdentityNoticeKind.Warning,
+                disabled ? "Usuario desactivado" : "Usuario no desactivado", disabled ? "El acceso fue revocado." : "Verifica el nombre y los permisos."));
             if (disabled) DisableUsername.Text = "";
-        });
+        }, "disable-user");
     }
 }
