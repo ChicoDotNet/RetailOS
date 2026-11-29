@@ -9,6 +9,7 @@
  </PropertyGroup>
  <ItemGroup>
   <PackageReference Include="Microsoft.Web.WebView2"/>
+  <PackageReference Include="System.IO.Ports"/>
   <ProjectReference Include="../RetailOS.Application/RetailOS.Application.csproj"/>
   <Content Include="../../design/tokens.json" Link="design/tokens.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
   <Content Include="../../design/preview/index.html" Link="design/preview/index.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
