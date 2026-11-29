@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
 using RetailOS.Application.Inventory;
+using RetailOS.Contracts.Inventory;
 using RetailOS.Domain.Catalog;
 using RetailOS.Domain.Inventory;
 using RetailOS.Domain.Purchasing;

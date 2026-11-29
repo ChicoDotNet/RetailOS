@@ -188,7 +188,7 @@ public sealed partial class MainWindow
         PurchaseOrderDetails.Text = string.Join("\n", selectedPurchaseOrder.Lines.Select(x =>
             $"{x.Sku} · {x.ProductName} · {x.ReceivedQuantity:G29}/{x.OrderedQuantity:G29} {x.PurchaseUnit} · {x.UnitCostPerPurchaseUnit.ToString("C2", culture)}"));
         PurchaseReceiveQtyInput.Text = selectedPurchaseOrder.Lines.Count == 1
-            ? selectedPurchaseOrder.Lines[0].RemainingQuantity.ToString(culture) : "1";
+            ? (selectedPurchaseOrder.Lines[0].OrderedQuantity - selectedPurchaseOrder.Lines[0].ReceivedQuantity).ToString(culture) : "1";
     }
 
     private async void PurchaseReceive_Click(object sender, RoutedEventArgs args)
