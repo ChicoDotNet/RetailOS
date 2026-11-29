@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/RetailOS.Domain/RetailOS.Domain.csproj" />
+  <Project Path="src/RetailOS.Application/RetailOS.Application.csproj" />
+  <Project Path="src/RetailOS.Contracts/RetailOS.Contracts.csproj" />
+  <Project Path="tests/RetailOS.Domain.Tests/RetailOS.Domain.Tests.csproj" />
+</Solution>

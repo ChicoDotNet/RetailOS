@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../RetailOS.Domain/RetailOS.Domain.csproj"/><ProjectReference Include="../RetailOS.Contracts/RetailOS.Contracts.csproj"/></ItemGroup></Project>
