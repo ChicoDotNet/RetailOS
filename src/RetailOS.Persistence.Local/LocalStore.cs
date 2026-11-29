@@ -26,7 +26,7 @@ public sealed class LocalStore
         }.ToString();
     }
 
-    private LocalDbContext CreateContext() =>
+    internal LocalDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(connectionString).Options);
 
     public async Task InitializeAsync(CancellationToken ct = default)

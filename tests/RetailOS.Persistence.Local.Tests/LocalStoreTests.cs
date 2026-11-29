@@ -39,7 +39,7 @@ public sealed class LocalStoreTests
         await using var sql = connection.CreateCommand();
         sql.CommandText = "PRAGMA journal_mode;";
         Assert.AreEqual("wal", (string?)await sql.ExecuteScalarAsync());
-        sql.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory;";
+        sql.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129000000_InitialLocalStore';";
         Assert.AreEqual(1L, (long)(await sql.ExecuteScalarAsync())!);
     }
 
