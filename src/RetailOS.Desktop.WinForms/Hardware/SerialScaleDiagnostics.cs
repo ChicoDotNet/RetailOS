@@ -36,7 +36,10 @@ internal static class SerialScaleDiagnostics
                 if (next == '\n')
                 {
                     if (buffer.Count == 0) continue;
-                    return capture.Observe(Encoding.ASCII.GetString(buffer.ToArray()));
+                    var frame = capture.Observe(Encoding.ASCII.GetString(buffer.ToArray()));
+                    if (frame.Status != ScaleStatus.StableNet) return frame;
+                    var stable = capture.ReadStableWeight();
+                    return stable is > 0 ? frame with { Kilograms = stable } : new ScaleFrame(ScaleStatus.Invalid, null);
                 }
                 if (buffer.Count >= 64) return new ScaleFrame(ScaleStatus.Invalid, null);
                 buffer.Add((byte)next);

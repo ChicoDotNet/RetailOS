@@ -15,11 +15,13 @@ internal sealed class HybridForm : Form, IPriceQuoteView
     private readonly WebView2 web = new() { Dock = DockStyle.Fill, AccessibleName = "Referencia visual RetailOS" };
     private readonly PriceQuotePresenter presenter;
     private readonly Button reload = new() { Text = "Recargar referencia", Dock = DockStyle.Bottom, Height = 44, Enabled = false };
+    private readonly PosPanel pos = new();
+    private readonly HardwarePanel hardware = new();
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
 
     public HybridForm()
     {
-        Text = "RetailOS · Herramientas de escritorio · I04";
+        Text = "RetailOS · Herramientas de escritorio · I10";
         MinimumSize = new Size(600, 460);
         Size = new Size(1000, 720);
         StartPosition = FormStartPosition.CenterScreen;
@@ -49,13 +51,24 @@ internal sealed class HybridForm : Form, IPriceQuoteView
         pricePage.Controls.Add(layout);
         var webPage = new TabPage("Referencia visual · WebView2");
         webPage.Controls.Add(web); webPage.Controls.Add(webStatus); webPage.Controls.Add(reload);
-        tabs.TabPages.Add(pricePage); tabs.TabPages.Add(webPage);
+        var posPage = new TabPage("Punto de venta · Demo");
+        posPage.Controls.Add(pos);
+        var hardwarePage = new TabPage("Hardware · Diagnóstico");
+        hardwarePage.Controls.Add(hardware);
+        tabs.TabPages.Add(pricePage); tabs.TabPages.Add(webPage); tabs.TabPages.Add(posPage); tabs.TabPages.Add(hardwarePage);
         tabs.SelectedIndexChanged += (_, _) => AcceptButton = tabs.SelectedIndex == 0 ? calculate : null;
         Controls.Add(tabs);
         presenter = new PriceQuotePresenter(this);
         reload.Click += (_, _) => { if (web.CoreWebView2 is not null) web.CoreWebView2.Navigate(LocalAssetPolicy.StartUri); };
         Shown += async (_, _) => await InitializeWebAsync();
-        FormClosed += (_, _) => presenter.Dispose();
+        FormClosing += (_, args) =>
+        {
+            if (pos.IsBusy || hardware.IsBusy) { hardware.CancelRead(); args.Cancel = true; return; }
+            if (pos.HasWork && MessageBox.Show(this, "Los carritos de demostración en memoria se descartarán. ¿Cerrar?",
+                "RetailOS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                args.Cancel = true;
+        };
+        FormClosed += (_, _) => { pos.EndSession(); presenter.Dispose(); };
     }
 
     public event EventHandler? CalculateRequested;
