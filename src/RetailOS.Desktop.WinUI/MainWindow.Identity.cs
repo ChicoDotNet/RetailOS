@@ -87,6 +87,7 @@ public sealed partial class MainWindow
         ManagePanel.Visibility = session?.Role == LocalRole.Owner ? Visibility.Visible : Visibility.Collapsed;
         InstallationStatus.Text = info is null ? "Configura una sucursal ficticia en Configuración. No se registran ventas."
             : $"{info.Company} · {info.Branch} · {(session is null ? "Sin sesión" : "Sesión local activa")} · Sin ventas reales";
+        OnCatalogIdentityChanged(session);
         if (session is not null)
         {
             var role = session.Role switch { LocalRole.Owner => "Propietario", LocalRole.Manager => "Encargado", _ => "Cajero" };

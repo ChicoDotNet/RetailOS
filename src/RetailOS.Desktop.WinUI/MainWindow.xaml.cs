@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
             StartupDiagnostics.Write("MainWindow: accessibility API unavailable", ex);
             accessibility = null;
         }
-        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I06";
+        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I07";
         Navigation.SelectedItem = HomeItem;
         ShowPage();
         ApplyPalette();
@@ -60,6 +60,7 @@ public sealed partial class MainWindow : Window
     {
         if (!initialized || args.SelectedItem is not NavigationViewItem item || !navigation.TryNavigate(item.Tag as string)) return;
         ShowPage();
+        if (navigation.Current == ShellPage.Catalog) _ = RefreshCatalogSafeAsync();
         if (navigation.Current == ShellPage.Settings && identityLoaded && !identityBusy) _ = RefreshIdentitySafeAsync();
     }
 
@@ -102,14 +103,16 @@ public sealed partial class MainWindow : Window
         var current = navigation.Current;
         HomePage.Visibility = current == ShellPage.Home ? Visibility.Visible : Visibility.Collapsed;
         PricingPage.Visibility = current == ShellPage.Pricing ? Visibility.Visible : Visibility.Collapsed;
+        CatalogPage.Visibility = current == ShellPage.Catalog ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = current == ShellPage.Settings ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = current switch
         {
             ShellPage.Pricing => "Simulador de precios",
             ShellPage.Settings => "Configuración",
+            ShellPage.Catalog => "Catálogo de productos",
             _ => "Centro de operaciones"
         };
-        Subtitle.Text = current == ShellPage.Pricing ? "Protege el margen comercial" : "RetailOS · Fundamentos de producto";
+        Subtitle.Text = current switch { ShellPage.Pricing => "Protege el margen comercial", ShellPage.Catalog => "Productos, departamentos y unidades", _ => "RetailOS · Fundamentos de producto" };
     }
 
     private void Calculate_Click(object sender, RoutedEventArgs args)
