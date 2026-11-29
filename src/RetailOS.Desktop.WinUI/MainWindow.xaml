@@ -1,0 +1,57 @@
+<Window x:Class="RetailOS.Desktop.WinUI.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="RetailOS">
+ <Grid x:Name="ShellRoot" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+  <NavigationView x:Name="Navigation" PaneTitle="RetailOS" IsBackButtonVisible="Collapsed"
+   IsSettingsVisible="False" PaneDisplayMode="Auto" SelectionChanged="Navigation_SelectionChanged">
+   <NavigationView.MenuItems>
+    <NavigationViewItem x:Name="HomeItem" Content="Inicio" Icon="Home" Tag="home"/>
+    <NavigationViewItem Content="Simulador de precios" Icon="Calculator" Tag="pricing"/>
+    <NavigationViewItem Content="Configuración" Icon="Setting" Tag="settings"/>
+   </NavigationView.MenuItems>
+   <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel Padding="32,24,32,24" Spacing="20" MaxWidth="1050" HorizontalAlignment="Stretch">
+     <StackPanel Spacing="4">
+      <TextBlock x:Name="PageTitle" Text="Centro de operaciones" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock x:Name="Subtitle" Text="RetailOS · Fundamentos de producto" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+     </StackPanel>
+     <Border x:Name="StatusCard" CornerRadius="12" Padding="16" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+      <StackPanel Spacing="8">
+       <TextBlock Text="Entorno de desarrollo" FontWeight="SemiBold"/>
+       <TextBlock Text="Todavía no se ha configurado una sucursal. No se registran ventas ni se sincronizan datos." TextWrapping="Wrap"/>
+       <TextBlock x:Name="VersionText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+      </StackPanel>
+     </Border>
+     <StackPanel x:Name="HomePage" Spacing="16">
+      <TextBlock Text="Herramientas disponibles" Style="{StaticResource SubtitleTextBlockStyle}"/>
+      <Button x:Name="PricingButton" Click="Pricing_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="16" AutomationProperties.Name="Abrir simulador de precios">
+       <StackPanel Orientation="Horizontal" Spacing="16">
+        <SymbolIcon Symbol="Calculator" VerticalAlignment="Center"/>
+        <StackPanel Spacing="4"><TextBlock Text="Simulador de precios" FontWeight="SemiBold"/><TextBlock Text="Calcula un precio neto según costo, margen y redondeo." TextWrapping="Wrap"/></StackPanel>
+       </StackPanel>
+      </Button>
+      <TextBlock Text="Los módulos de ventas, inventarios, compras y sucursales se incorporarán en las siguientes iteraciones." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+     </StackPanel>
+     <StackPanel x:Name="PricingPage" Visibility="Collapsed" Spacing="12" MaxWidth="480" HorizontalAlignment="Left">
+      <TextBlock Text="Precio neto antes de impuestos trasladados. No guarda datos." TextWrapping="Wrap"/>
+      <TextBox x:Name="CostInput" Header="Costo neto (MXN)" Text="65.00" InputScope="Number"/>
+      <TextBox x:Name="MarginInput" Header="Margen bruto (%)" Text="40" InputScope="Number"/>
+      <ComboBox x:Name="IncrementInput" Header="Redondeo ascendente" SelectedIndex="1" HorizontalAlignment="Stretch">
+       <ComboBoxItem Content="$0.01" Tag="0.01"/><ComboBoxItem Content="$0.50" Tag="0.50"/><ComboBoxItem Content="$1.00" Tag="1.00"/>
+      </ComboBox>
+      <Button Content="Calcular precio" Style="{StaticResource AccentButtonStyle}" Click="Calculate_Click" HorizontalAlignment="Stretch"/>
+      <TextBlock x:Name="PriceResult" Text="Ingresa los valores y calcula." Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+     <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">
+      <TextBlock Text="Apariencia" Style="{StaticResource SubtitleTextBlockStyle}"/>
+      <ComboBox x:Name="ThemeInput" Header="Tema de la interfaz" SelectedIndex="0" SelectionChanged="Theme_SelectionChanged">
+       <ComboBoxItem Content="Sistema" Tag="system"/><ComboBoxItem Content="Claro" Tag="light"/><ComboBoxItem Content="Oscuro" Tag="dark"/>
+      </ComboBox>
+      <TextBlock Text="La elección aplica durante esta sesión. El alto contraste conserva los colores del sistema." TextWrapping="Wrap"/>
+     </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+  </NavigationView>
+ </Grid>
+</Window>
