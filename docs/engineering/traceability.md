@@ -14,4 +14,4 @@ Los demás RF permanecen backlog; mapa por módulo en [roadmap](../product/roadm
 | RF045–052, RF054–055, RF060, RF025 (parcial) | Price book, quote and atomic CSV new product import | PriceQuoteTests, LocalPriceBookTests, CatalogCsvTests, LocalCatalogImportTests | I08 candidato; XLSX, autorización y QA físico pendientes |
 | RF027–034, RF043 (parcial) | POS autenticado, carrito neto, suspender y reanudar en memoria | SaleCartTests, PosSessionTests | I09 candidato; cobro, fiscal, hardware, persistencia y QA pendientes |
 
-| RF061–065, RF095, RF100–101, RF104 (parcial), RNF16 | US-005 Compras básicas e inventario local | PurchasingInventoryTests, LocalInventoryPurchasingTests, SQLite migration/Outbox | I11 candidato; UI, múltiples almacenes, AP, costeo y QA físico pendientes |
+| RF061–065, RF095, RF100–101, RF104 (parcial), RNF16 | US-005 Compras básicas e inventario local | PurchasingInventoryTests, LocalInventoryPurchasingTests, SQLite migration/Outbox | I11 candidato; WinUI first cut, QA físico, múltiples almacenes, AP y costeo pendientes |
