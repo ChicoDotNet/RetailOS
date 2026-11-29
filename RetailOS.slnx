@@ -5,4 +5,5 @@
   <Project Path="tests/RetailOS.Domain.Tests/RetailOS.Domain.Tests.csproj" />
   <Project Path="src/RetailOS.Desktop.WinUI/RetailOS.Desktop.WinUI.csproj" />
   <Project Path="tests/RetailOS.Application.Tests/RetailOS.Application.Tests.csproj" />
+  <Project Path="src/RetailOS.Desktop.WinForms/RetailOS.Desktop.WinForms.csproj" />
 </Solution>
