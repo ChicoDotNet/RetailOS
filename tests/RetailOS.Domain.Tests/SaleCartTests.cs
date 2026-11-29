@@ -78,7 +78,7 @@ public sealed class SaleCartTests
     {
         var workspace = new CartWorkspace(list);
         var first = workspace.Current.Id;
-        workspace.Current.SetQuote(Quote(1, 20));
+        var original = workspace.Current.SetQuote(Quote(1, 20));
         Assert.AreEqual(first, workspace.Hold());
         Assert.AreNotEqual(first, workspace.Current.Id);
         Assert.AreEqual(0m, workspace.Current.Total);
@@ -87,6 +87,7 @@ public sealed class SaleCartTests
         var second = workspace.Hold();
         Assert.IsTrue(workspace.Resume(first));
         Assert.AreEqual(20m, workspace.Current.Total);
+        Assert.AreEqual(original.Id, workspace.Current.Lines.Single().Id);
         Assert.AreEqual(first, workspace.Hold());
         Assert.IsTrue(workspace.Resume(second));
         Assert.AreEqual(40m, workspace.Current.Total);

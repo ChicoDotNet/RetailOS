@@ -121,7 +121,16 @@ internal sealed class PosPanel : UserControl
         heartbeat.Tick += async (_, _) =>
         {
             if (busy || pos is null || snapshot is null) return;
-            await RunAsync(async () => Apply(await Task.Run(() => pos.ReadAsync()), "", false));
+            // Do not disable controls or steal scanner focus during the heartbeat.
+            busy = true;
+            try { Apply(await Task.Run(() => pos.ReadAsync()), "", false); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("RetailOS POS heartbeat failed: {0}", ex.GetType().Name);
+                EndSession();
+                if (!IsDisposed) status.Text = "No se pudo verificar la sesión. Inicia sesión nuevamente.";
+            }
+            finally { busy = false; if (!IsDisposed) login.Enabled = token is null; }
         };
         heartbeat.Start();
         Disposed += (_, _) => { heartbeat.Dispose(); identity?.Logout(token); };
@@ -252,18 +261,20 @@ internal sealed class PosPanel : UserControl
         status.Text = $"{found.Value?.Count ?? 0} resultados. Selecciona un producto para agregarlo.";
     }
 
-    private Task AddInputAsync()
+    private async Task AddInputAsync()
     {
         if (pos is null || !TryNumber(quantity, out var qty) || qty <= 0)
-        { status.Text = "Ingresa una cantidad positiva."; return Task.CompletedTask; }
+        { status.Text = "Ingresa una cantidad positiva."; return; }
         var code = search.Text.Trim();
-        return RunAsync(async () =>
+        var added = false;
+        await RunAsync(async () =>
         {
             var result = await Task.Run(() => pos.AddCodeAsync(code, qty));
             Apply(result, "Producto agregado.");
-            if (result.Status == PosStatus.Success) { search.Clear(); quantity.Text = "1"; }
+            if (result.Status == PosStatus.Success) { search.Clear(); quantity.Text = "1"; added = true; }
             else if ((result.Status is PosStatus.NotFound or PosStatus.Invalid) && !string.IsNullOrWhiteSpace(code)) await SearchCoreAsync(code);
         });
+        if (added && !IsDisposed && token is not null) search.Focus();
     }
 
     private Task AddSelectedAsync()
