@@ -63,7 +63,6 @@ public sealed partial class MainWindow
             RetryIdentityButton.Visibility = Visibility.Visible;
             if (!identityLoaded)
             {
-                RetryIdentityButton.Visibility = Visibility.Visible;
                 InstallationStatus.Text = "Almacenamiento local no disponible. Las herramientas de demostración siguen disponibles.";
             }
         }
@@ -97,6 +96,7 @@ public sealed partial class MainWindow
             IdentityNoticeKind.Error => InfoBarSeverity.Error,
             _ => InfoBarSeverity.Informational
         };
+        IdentityNoticeBar.IsClosable = notice.Kind != IdentityNoticeKind.Info;
         IdentityNoticeBar.IsOpen = true;
     }
 
@@ -153,13 +153,13 @@ public sealed partial class MainWindow
             var persisted = await Task.Run(() => identity!.GetInstallationAsync());
             NotifyIdentity(RetailOS.Application.Identity.IdentityFeedback.Provision(created, persisted is not null));
             StartupDiagnostics.Write($"Identity provision outcome: created={created}; installationPresent={persisted is not null}");
-            if (persisted is not null) LoginPassword.Focus(FocusState.Programmatic);
         }, "provision");
+        if (LoginPanel.Visibility == Visibility.Visible) LoginPassword.Focus(FocusState.Programmatic);
     }
 
     private async void Login_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || identityBusy) return;
+        if (!RequireIdentity()) return;
         var username = LoginUsername.Text;
         var password = LoginPassword.Password;
         LoginPassword.Password = "";
@@ -172,13 +172,13 @@ public sealed partial class MainWindow
             await RefreshIdentityAsync();
             NotifyIdentity(RetailOS.Application.Identity.IdentityFeedback.Login(login.Status, sessionToken is not null));
             StartupDiagnostics.Write($"Identity login outcome: {login.Status}; authorized={sessionToken is not null}");
-            if (sessionToken is null) LoginPassword.Focus(FocusState.Programmatic);
         }, "login");
+        if (sessionToken is null && LoginPanel.Visibility == Visibility.Visible) LoginPassword.Focus(FocusState.Programmatic);
     }
 
     private async void Logout_Click(object sender, RoutedEventArgs args)
     {
-        if (identity is null || identityBusy) return;
+        if (!RequireIdentity(true)) return;
         await RunIdentityAsync(async () =>
         {
             identity!.Logout(sessionToken);
