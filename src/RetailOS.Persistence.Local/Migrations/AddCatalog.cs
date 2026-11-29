@@ -107,18 +107,17 @@ internal static class CatalogMigrationModel
         modelBuilder.Entity("RetailOS.Persistence.Local.Catalog.CatalogDepartmentRow", b =>
         {
             b.ToTable("CatalogDepartments");
-            b.HasKey("TenantId", "Id");
             b.Property<Guid>("TenantId").HasColumnType("TEXT");
             b.Property<Guid>("Id").HasColumnType("TEXT");
             b.Property<string>("Name").HasColumnType("TEXT").IsRequired();
             b.Property<string>("NormalizedName").HasColumnType("TEXT").IsRequired();
+            b.HasKey("TenantId", "Id");
             b.HasIndex("TenantId", "NormalizedName").IsUnique();
 
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Catalog.CatalogProductRow", b =>
         {
             b.ToTable("CatalogProducts");
-            b.HasKey("TenantId", "Id");
             b.Property<Guid>("TenantId").HasColumnType("TEXT");
             b.Property<Guid>("Id").HasColumnType("TEXT");
             b.Property<Guid>("DepartmentId").HasColumnType("TEXT");
@@ -135,6 +134,7 @@ internal static class CatalogMigrationModel
             b.Property<decimal>("SaleFactor").HasColumnType("TEXT");
             b.Property<int>("Version").HasColumnType("INTEGER");
             b.Property<bool>("Active").HasColumnType("INTEGER");
+            b.HasKey("TenantId", "Id");
             b.HasIndex("TenantId", "DepartmentId");
             b.HasIndex("TenantId", "NameSearch");
             b.HasOne("RetailOS.Persistence.Local.Catalog.CatalogDepartmentRow", null).WithMany().HasForeignKey("TenantId", "DepartmentId").OnDelete(DeleteBehavior.Restrict).IsRequired();
@@ -142,24 +142,24 @@ internal static class CatalogMigrationModel
         modelBuilder.Entity("RetailOS.Persistence.Local.Catalog.CatalogCodeRow", b =>
         {
             b.ToTable("CatalogCodes");
-            b.HasKey("TenantId", "Code");
             b.Property<Guid>("TenantId").HasColumnType("TEXT");
             b.Property<string>("Code").HasColumnType("TEXT").IsRequired();
             b.Property<Guid>("ProductId").HasColumnType("TEXT");
             b.Property<bool>("IsBarcode").HasColumnType("INTEGER");
+            b.HasKey("TenantId", "Code");
             b.HasIndex("TenantId", "ProductId");
             b.HasOne("RetailOS.Persistence.Local.Catalog.CatalogProductRow", null).WithMany().HasForeignKey("TenantId", "ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Catalog.CatalogHistoryRow", b =>
         {
             b.ToTable("CatalogHistory");
-            b.HasKey("TenantId", "ProductId", "Version");
             b.Property<Guid>("TenantId").HasColumnType("TEXT");
             b.Property<Guid>("ProductId").HasColumnType("TEXT");
             b.Property<int>("Version").HasColumnType("INTEGER");
             b.Property<Guid>("ActorId").HasColumnType("TEXT");
             b.Property<DateTimeOffset>("AtUtc").HasColumnType("TEXT");
             b.Property<string>("Snapshot").HasColumnType("TEXT").IsRequired();
+            b.HasKey("TenantId", "ProductId", "Version");
 
             b.HasOne("RetailOS.Persistence.Local.Catalog.CatalogProductRow", null).WithMany().HasForeignKey("TenantId", "ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
