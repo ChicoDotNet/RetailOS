@@ -1,15 +1,247 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using RetailOS.Application.Identity;
+using RetailOS.Contracts.Inventory;
 
 namespace RetailOS.Persistence.Local.Identity;
 
-public sealed class LocalIdentityStore(string path, TimeProvider? clock = null) : ILocalIdentity
+/// <summary>Single-workstation identity adapter; never expose this database or accept client-supplied roles/scopes.</summary>
+public sealed class LocalIdentityStore : ILocalIdentity
 {
-    public Task InitializeAsync(CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public Task<InstallationInfo?> GetInstallationAsync(CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public Task<bool> ProvisionAsync(ProvisionRequest request, CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public Task<AuthenticatedSession?> AuthorizeAsync(string? token, LocalPermission permission, CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public Task<bool> CreateUserAsync(string token, CreateUserRequest request, CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public Task<bool> DisableUserAsync(string token, string username, CancellationToken ct = default) => throw new NotImplementedException("I06 RED");
-    public void Logout(string? token) => throw new NotImplementedException("I06 RED");
+    private readonly string path;
+    private readonly string connectionString;
+    private readonly TimeProvider clock;
+    private readonly LocalPasswordHasher hasher = new();
+    private readonly ConcurrentDictionary<string, AuthenticatedSession> sessions = new(StringComparer.Ordinal);
+    private readonly string dummyHash;
+
+    public LocalIdentityStore(string path, TimeProvider? clock = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        this.path = Path.GetFullPath(path);
+        this.clock = clock ?? TimeProvider.System;
+        connectionString = new SqliteConnectionStringBuilder { DataSource = this.path, Pooling = false, ForeignKeys = true, DefaultTimeout = 30 }.ToString();
+        dummyHash = hasher.Hash(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    }
+
+    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    {
+        var connection = new SqliteConnection(connectionString);
+        try { await connection.OpenAsync(ct); return connection; }
+        catch { await connection.DisposeAsync(); throw; }
+    }
+
+    private static SqliteCommand Command(SqliteConnection c, SqliteTransaction? tx, string sql, params (string Name, object Value)[] parameters)
+    {
+        var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        foreach (var (name, value) in parameters) cmd.Parameters.AddWithValue(name, value);
+        return cmd;
+    }
+
+    private static async Task<int> ExecuteAsync(SqliteConnection c, SqliteTransaction? tx, string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
+    {
+        await using var cmd = Command(c, tx, sql, parameters);
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task InitializeAsync(CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await using var c = await OpenAsync(ct);
+        await using (var wal = Command(c, null, "PRAGMA journal_mode=WAL;"))
+            if (!string.Equals(await wal.ExecuteScalarAsync(ct) as string, "wal", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Identity database did not enable WAL.");
+        using var tx = c.BeginTransaction(deferred: false);
+        await using var version = Command(c, tx, "PRAGMA user_version;");
+        var current = Convert.ToInt32(await version.ExecuteScalarAsync(ct));
+        if (current == 0)
+        {
+            await ExecuteAsync(c, tx, """
+                CREATE TABLE Installation (
+                    Id INTEGER PRIMARY KEY CHECK(Id = 1),
+                    TenantId TEXT NOT NULL, BranchId TEXT NOT NULL, DeviceId TEXT NOT NULL,
+                    Company TEXT NOT NULL, Branch TEXT NOT NULL
+                );
+                CREATE TABLE LocalUsers (
+                    UserId TEXT PRIMARY KEY, Username TEXT NOT NULL, NormalizedName TEXT NOT NULL UNIQUE,
+                    PasswordHash TEXT NOT NULL, Role INTEGER NOT NULL CHECK(Role BETWEEN 1 AND 3),
+                    Enabled INTEGER NOT NULL CHECK(Enabled IN (0, 1)),
+                    FailedAttempts INTEGER NOT NULL DEFAULT 0, LockedUntil INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE UNIQUE INDEX UX_LocalUsers_OnlyOwner ON LocalUsers(Role) WHERE Role = 1;
+                CREATE TABLE IdentityAudit (
+                    Sequence INTEGER PRIMARY KEY AUTOINCREMENT, Event TEXT NOT NULL,
+                    ActorId TEXT NOT NULL, SubjectId TEXT NOT NULL, AtUtc INTEGER NOT NULL
+                );
+                PRAGMA user_version=1;
+                """, ct);
+        }
+        else if (current != 1) throw new InvalidOperationException("Unsupported identity schema version.");
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<InstallationInfo?> GetInstallationAsync(CancellationToken ct = default)
+    {
+        await using var c = await OpenAsync(ct);
+        return await ReadInstallationAsync(c, null, ct);
+    }
+
+    private static async Task<InstallationInfo?> ReadInstallationAsync(SqliteConnection c, SqliteTransaction? tx, CancellationToken ct)
+    {
+        await using var cmd = Command(c, tx, "SELECT TenantId, BranchId, DeviceId, Company, Branch FROM Installation WHERE Id=1;");
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        return new(new BranchScope(Guid.Parse(reader.GetString(0)), Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2))), reader.GetString(3), reader.GetString(4));
+    }
+
+    private static string RequiredName(string value, string label)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > 100)
+            throw new ArgumentException("Enter a name from 1 to 100 characters.", label);
+        return value.Trim();
+    }
+
+    private static string NormalizeUsername(string? username)
+    {
+        var name = username?.Trim() ?? "";
+        if (name.Length is < 3 or > 64 || name.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-')))
+            throw new ArgumentException("Usernames require 3–64 letters, digits, dots, hyphens or underscores.", nameof(username));
+        return name.ToUpperInvariant();
+    }
+
+    public async Task<bool> ProvisionAsync(ProvisionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var company = RequiredName(request.Company, nameof(request.Company));
+        var branch = RequiredName(request.Branch, nameof(request.Branch));
+        var normalized = NormalizeUsername(request.Username);
+        var hash = hasher.Hash(request.Password);
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        if (await ReadInstallationAsync(c, tx, ct) is not null) return false;
+        var scope = new BranchScope(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await ExecuteAsync(c, tx, "INSERT INTO Installation VALUES(1, $tenant, $branchId, $device, $company, $branch);", ct,
+            ("$tenant", scope.TenantId.ToString()), ("$branchId", scope.BranchId.ToString()), ("$device", scope.DeviceId.ToString()), ("$company", company), ("$branch", branch));
+        var ownerId = Guid.NewGuid();
+        await InsertUserAsync(c, tx, ownerId, request.Username.Trim(), normalized, hash, LocalRole.Owner, ct);
+        await AuditAsync(c, tx, "provision", ownerId, ownerId, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    private static Task<int> InsertUserAsync(SqliteConnection c, SqliteTransaction tx, Guid id, string name, string normalized, string hash, LocalRole role, CancellationToken ct) =>
+        ExecuteAsync(c, tx, "INSERT INTO LocalUsers(UserId,Username,NormalizedName,PasswordHash,Role,Enabled) VALUES($id,$name,$norm,$hash,$role,1);", ct,
+            ("$id", id.ToString()), ("$name", name), ("$norm", normalized), ("$hash", hash), ("$role", (int)role));
+
+    private Task<int> AuditAsync(SqliteConnection c, SqliteTransaction tx, string kind, Guid actor, Guid subject, CancellationToken ct) =>
+        ExecuteAsync(c, tx, "INSERT INTO IdentityAudit(Event,ActorId,SubjectId,AtUtc) VALUES($event,$actor,$subject,$at);", ct,
+            ("$event", kind), ("$actor", actor.ToString()), ("$subject", subject.ToString()), ("$at", clock.GetUtcNow().ToUnixTimeSeconds()));
+
+    private sealed record UserRow(Guid Id, string Name, string Hash, LocalRole Role, bool Enabled, int Attempts, long LockedUntil);
+    private static async Task<UserRow?> ReadUserAsync(SqliteConnection c, SqliteTransaction? tx, string value, bool byId, CancellationToken ct)
+    {
+        var predicate = byId ? "UserId=$value" : "NormalizedName=$value";
+        await using var cmd = Command(c, tx, "SELECT UserId,Username,PasswordHash,Role,Enabled,FailedAttempts,LockedUntil FROM LocalUsers WHERE " + predicate, ("$value", value));
+        await using var row = await cmd.ExecuteReaderAsync(ct);
+        if (!await row.ReadAsync(ct)) return null;
+        return new(Guid.Parse(row.GetString(0)), row.GetString(1), row.GetString(2), (LocalRole)row.GetInt32(3), row.GetBoolean(4), row.GetInt32(5), row.GetInt64(6));
+    }
+
+    public async Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default)
+    {
+        string normalized;
+        try { normalized = NormalizeUsername(username); }
+        catch (ArgumentException) { return new(LoginStatus.Rejected, null); }
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        var installation = await ReadInstallationAsync(c, tx, ct);
+        if (installation is null) return new(LoginStatus.NotProvisioned, null);
+        var user = await ReadUserAsync(c, tx, normalized, false, ct);
+        if (user is null || !user.Enabled)
+        {
+            _ = hasher.Verify(dummyHash, password);
+            return new(LoginStatus.Rejected, null);
+        }
+        var now = clock.GetUtcNow();
+        if (user.LockedUntil > now.ToUnixTimeSeconds()) return new(LoginStatus.Locked, null);
+        if (!hasher.Verify(user.Hash, password))
+        {
+            var attempts = user.LockedUntil != 0 ? 1 : Math.Min(user.Attempts + 1, 5);
+            var until = attempts >= 5 ? now.AddMinutes(15).ToUnixTimeSeconds() : 0L;
+            await ExecuteAsync(c, tx, "UPDATE LocalUsers SET FailedAttempts=$attempts, LockedUntil=$until WHERE UserId=$id;", ct,
+                ("$attempts", attempts), ("$until", until), ("$id", user.Id.ToString()));
+            await AuditAsync(c, tx, until == 0 ? "login-rejected" : "login-locked", user.Id, user.Id, ct);
+            await tx.CommitAsync(ct);
+            return new(until == 0 ? LoginStatus.Rejected : LoginStatus.Locked, null);
+        }
+        if (!Enum.IsDefined(user.Role)) return new(LoginStatus.Rejected, null);
+        await ExecuteAsync(c, tx, "UPDATE LocalUsers SET FailedAttempts=0, LockedUntil=0 WHERE UserId=$id;", ct, ("$id", user.Id.ToString()));
+        await AuditAsync(c, tx, "login", user.Id, user.Id, ct);
+        await tx.CommitAsync(ct);
+        foreach (var pair in sessions)
+            if (pair.Value.ExpiresAt <= now || pair.Value.UserId == user.Id) sessions.TryRemove(pair.Key, out _);
+        var session = new AuthenticatedSession(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), user.Id, user.Name, user.Role, installation, now.AddHours(8));
+        sessions[session.Token] = session;
+        return new(LoginStatus.Success, session);
+    }
+
+    private async Task<AuthenticatedSession?> AuthorizeCoreAsync(SqliteConnection c, SqliteTransaction? tx, string? token, LocalPermission permission, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(token) || !sessions.TryGetValue(token, out var session)) return null;
+        if (session.ExpiresAt <= clock.GetUtcNow()) { Logout(token); return null; }
+        var user = await ReadUserAsync(c, tx, session.UserId.ToString(), true, ct);
+        if (user is null || !user.Enabled || user.Role != session.Role)
+        { Logout(token); return null; }
+        var installation = await ReadInstallationAsync(c, tx, ct);
+        if (installation != session.Installation) { Logout(token); return null; }
+        return LocalPermissions.Allows(user.Role, permission) ? session : null;
+    }
+
+    public async Task<AuthenticatedSession?> AuthorizeAsync(string? token, LocalPermission permission, CancellationToken ct = default)
+    {
+        await using var c = await OpenAsync(ct);
+        return await AuthorizeCoreAsync(c, null, token, permission, ct);
+    }
+
+    public async Task<bool> CreateUserAsync(string token, CreateUserRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Role is not (LocalRole.Manager or LocalRole.Cashier)) return false;
+        var name = NormalizeUsername(request.Username);
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        var actor = await AuthorizeCoreAsync(c, tx, token, LocalPermission.ManageIdentity, ct);
+        if (actor is null || await ReadUserAsync(c, tx, name, false, ct) is not null) return false;
+        var hash = hasher.Hash(request.Password);
+        var id = Guid.NewGuid();
+        await InsertUserAsync(c, tx, id, request.Username.Trim(), name, hash, request.Role, ct);
+        await AuditAsync(c, tx, "user-created", actor.UserId, id, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> DisableUserAsync(string token, string username, CancellationToken ct = default)
+    {
+        var normalized = NormalizeUsername(username);
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        var actor = await AuthorizeCoreAsync(c, tx, token, LocalPermission.ManageIdentity, ct);
+        if (actor is null) return false;
+        var subject = await ReadUserAsync(c, tx, normalized, false, ct);
+        if (subject is null || !subject.Enabled || subject.Role == LocalRole.Owner) return false;
+        await ExecuteAsync(c, tx, "UPDATE LocalUsers SET Enabled=0 WHERE UserId=$id;", ct, ("$id", subject.Id.ToString()));
+        await AuditAsync(c, tx, "user-disabled", actor.UserId, subject.Id, ct);
+        await tx.CommitAsync(ct);
+        foreach (var pair in sessions)
+            if (pair.Value.UserId == subject.Id) sessions.TryRemove(pair.Key, out _);
+        return true;
+    }
+
+    public void Logout(string? token)
+    {
+        if (!string.IsNullOrEmpty(token)) sessions.TryRemove(token, out _);
+    }
 }
