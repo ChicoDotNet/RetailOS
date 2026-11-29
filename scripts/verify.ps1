@@ -14,7 +14,7 @@ try {
     Invoke-DotNet test RetailOS.slnx --configuration Release --no-build --logger 'trx' --collect 'XPlat Code Coverage' --results-directory $results
     $reports = @(Get-ChildItem $results -Recurse -Filter coverage.cobertura.xml)
     if ($reports.Count -eq 0) { throw 'Missing coverage evidence.' }
-    $expected = @('RetailOS.Domain')
+    $expected = @('RetailOS.Domain', 'RetailOS.Application')
     foreach ($name in $expected) {
         $covered = 0; $total = 0
         foreach ($report in $reports) {
