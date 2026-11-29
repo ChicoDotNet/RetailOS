@@ -13,7 +13,12 @@ try {
     Invoke-DotNet --version
     Invoke-DotNet restore RetailOS.slnx
     Invoke-DotNet build RetailOS.slnx --configuration Release --no-restore
-    Invoke-DotNet test RetailOS.slnx --configuration Release --no-build -m:1 --logger 'trx' --collect 'XPlat Code Coverage' --results-directory $results
+    $testProjects = @(Get-ChildItem (Join-Path $root 'tests') -Recurse -Filter '*.csproj' -File | Sort-Object FullName)
+    if ($testProjects.Count -eq 0) { throw 'No test projects found.' }
+    foreach ($project in $testProjects) {
+        $projectResults = Join-Path $results $project.BaseName
+        Invoke-DotNet test $project.FullName --configuration Release --no-build --no-restore --logger 'trx' --collect 'XPlat Code Coverage' --results-directory $projectResults
+    }
     $reports = @(Get-ChildItem $results -Recurse -Filter coverage.cobertura.xml)
     if ($reports.Count -eq 0) { throw 'Missing coverage evidence.' }
     $expected = @('RetailOS.Domain', 'RetailOS.Application')
