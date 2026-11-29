@@ -21,7 +21,7 @@ try {
     }
     $reports = @(Get-ChildItem $results -Recurse -Filter coverage.cobertura.xml)
     if ($reports.Count -eq 0) { throw 'Missing coverage evidence.' }
-    $expected = @('RetailOS.Domain', 'RetailOS.Application')
+    $expected = @('RetailOS.Domain', 'RetailOS.Application', 'RetailOS.Persistence.Local')
     foreach ($name in $expected) {
         $measurement = Get-ComponentCoverage -Reports $reports.FullName -Name $name
         Write-Host ("{0}: {1:N2}% ({2}/{3}); ideal >72.8%" -f $name,$measurement.Rate,$measurement.Covered,$measurement.Total)
