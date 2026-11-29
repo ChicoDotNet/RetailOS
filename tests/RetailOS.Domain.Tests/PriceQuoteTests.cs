@@ -91,4 +91,41 @@ public sealed class PriceQuoteTests
         Assert.AreEqual(PriceResolutionStatus.Ambiguous, PriceRuleResolver.Resolve([second, tie], list, branch, 1m, Now).Status);
         Assert.AreEqual(PriceResolutionStatus.NotFound, PriceRuleResolver.Resolve([expired, future], list, branch, 1m, Now).Status);
     }
+    [TestMethod]
+    public void FixedRoundingAndZeroCostZeroPriceAreExplicit()
+    {
+        var rounded = PriceQuoteCalculator.Calculate(2m, 1m, PriceMethod.Fixed, 10.01m, .5m, .3m);
+        Assert.AreEqual(10.50m, rounded.NetPrice);
+        var free = PriceQuoteCalculator.Calculate(0m, 1m, PriceMethod.Fixed, 0m, 1m, 0m);
+        Assert.IsNull(free.ActualMargin);
+        Assert.IsTrue(free.RequiresApproval);
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => PriceQuoteCalculator.Calculate(1m, 1m, PriceMethod.Fixed, -1m, 1m, 0m));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => PriceQuoteCalculator.Calculate(1m, 1m, PriceMethod.Fixed, 1m, 1m, -.01m));
+    }
+
+    [TestMethod]
+    public void RejectsMalformedApplicableRulesAndInvalidRequest()
+    {
+        var list = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var valid = Rule(list, branch);
+        Assert.ThrowsException<ArgumentNullException>(() => PriceRuleResolver.Resolve(null!, list, branch, 1m, Now));
+        Assert.ThrowsException<ArgumentException>(() => PriceRuleResolver.Resolve([valid], Guid.Empty, branch, 1m, Now));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => PriceRuleResolver.Resolve([valid], list, branch, 0m, Now));
+        foreach (var invalid in new[] { valid with { Id = Guid.Empty }, valid with { Version = 0 }, valid with { MinimumQuantity = -1m }, valid with { ValidUntil = valid.ValidFrom } })
+            Assert.ThrowsException<ArgumentException>(() => PriceRuleResolver.Resolve([invalid], list, branch, 1m, Now));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => PriceRuleResolver.Resolve([valid with { Increment = 0 }], list, branch, 1m, Now));
+    }
+
+    [TestMethod]
+    public void MoreRecentEffectiveDatePrecedesVersionAndFutureTierIsNotEligible()
+    {
+        var list = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var older = Rule(list, branch, 1m, 99);
+        var recent = Rule(list, branch, 1m, 1) with { ValidFrom = Now.AddHours(-1) };
+        var futureTier = Rule(list, branch, 12m, 1);
+        Assert.AreEqual(recent, PriceRuleResolver.Resolve([older, recent, futureTier], list, branch, 2m, Now).Rule);
+        Assert.AreEqual(futureTier, PriceRuleResolver.Resolve([older, recent, futureTier], list, branch, 12m, Now).Rule);
+    }
 }
