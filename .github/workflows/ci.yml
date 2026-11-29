@@ -25,6 +25,9 @@ jobs:
       - name: Restore, build, test and coverage
         shell: pwsh
         run: ./scripts/verify.ps1
+      - name: Publish hybrid development package
+        shell: pwsh
+        run: ./scripts/run-hybrid.ps1 -NoLaunch
       - uses: actions/upload-artifact@v4
         if: always()
         with:
