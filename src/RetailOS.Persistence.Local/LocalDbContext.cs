@@ -13,6 +13,9 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
     internal DbSet<CatalogCodeRow> CatalogCodes => Set<CatalogCodeRow>();
     internal DbSet<CatalogHistoryRow> CatalogHistory => Set<CatalogHistoryRow>();
 
+    internal DbSet<RetailOS.Persistence.Local.Pricing.PriceListRow> PriceLists => Set<RetailOS.Persistence.Local.Pricing.PriceListRow>();
+    internal DbSet<RetailOS.Persistence.Local.Pricing.PriceRuleRow> PriceRules => Set<RetailOS.Persistence.Local.Pricing.PriceRuleRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<MovementRow>(b =>
@@ -45,6 +48,7 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
             b.HasOne<MovementRow>().WithOne().HasForeignKey<OutboxRow>(x => new { x.TenantId, x.BranchId, x.MovementId }).OnDelete(DeleteBehavior.Restrict);
         });
         CatalogModel.Configure(modelBuilder);
+        Pricing.PriceModel.Configure(modelBuilder);
     }
 }
 

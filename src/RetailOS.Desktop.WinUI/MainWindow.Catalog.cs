@@ -36,10 +36,12 @@ public sealed partial class MainWindow
             ClearProductEditor();
             CatalogCount.Text = "";
         }
+        if (session is null) ClearPriceWorkspace();
         catalogCanEdit = session is not null && LocalPermissions.Allows(session.Role, LocalPermission.ManageCatalog);
         CatalogSignIn.Visibility = session is null ? Visibility.Visible : Visibility.Collapsed;
         CatalogWorkspace.Visibility = session is null ? Visibility.Collapsed : Visibility.Visible;
         CatalogEditPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
+        PriceAdminPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         CatalogInactive.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         if (session is null) CatalogFeedback.Text = "Inicia sesión para consultar el catálogo.";
     }
@@ -54,6 +56,8 @@ public sealed partial class MainWindow
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
         var store = new LocalStore(path);
         await Task.Run(() => store.InitializeAsync());
+        priceBook = new RetailOS.Application.Pricing.PriceBookService(identity, new RetailOS.Persistence.Local.Pricing.LocalPriceBook(store));
+        catalogImport = new CatalogImportService(identity, new LocalCatalogImport(store));
         catalog = new CatalogService(identity, new LocalCatalogRepository(store));
         return catalog;
     }
@@ -116,6 +120,9 @@ public sealed partial class MainWindow
         if (departmentResult.Value is not null)
             ProductDepartment.SelectedItem = departmentResult.Value.FirstOrDefault(d => d.Id == selectedDepartment) ?? departmentResult.Value.FirstOrDefault();
         CatalogList.ItemsSource = result.Value.Select(x => new CatalogDisplayRow(x)).ToArray();
+        SelectPriceProduct(null);
+        await RefreshPriceListsAsync(token);
+        if (token != sessionToken) return;
         CatalogCount.Text = result.Value.Count == 100 ? "100 resultados (refina la búsqueda para ver otros productos)." : $"{result.Value.Count} productos encontrados.";
         CatalogFeedback.Text = result.Value.Count == 0 ? "Sin productos para esta búsqueda. Agrega uno si tienes permisos." : "Catálogo local disponible.";
     }
@@ -154,6 +161,7 @@ public sealed partial class MainWindow
         try
         {
             editingProduct = null;
+            SelectPriceProduct(null);
             CatalogList.SelectedItem = null;
             CatalogEditTitle.Text = "Nuevo producto";
             ProductSku.Text = ProductName.Text = ProductBarcodes.Text = "";
@@ -175,8 +183,10 @@ public sealed partial class MainWindow
 
     private void CatalogSelection_Changed(object sender, SelectionChangedEventArgs args)
     {
-        if (catalogLoadingSelection || !catalogCanEdit || catalogBusy || CatalogList.SelectedItem is not CatalogDisplayRow row) return;
-        LoadProductEditor(row.Entry);
+        if (catalogLoadingSelection || catalogBusy) return;
+        var row = CatalogList.SelectedItem as CatalogDisplayRow;
+        SelectPriceProduct(row?.Entry);
+        if (catalogCanEdit && row is not null) LoadProductEditor(row.Entry);
     }
 
     private void LoadProductEditor(ProductEntry entry)
@@ -185,6 +195,7 @@ public sealed partial class MainWindow
         try
         {
             editingProduct = entry;
+            SelectPriceProduct(entry);
             var p = entry.Product;
             CatalogEditTitle.Text = $"Editar producto · versión {entry.Version}";
             ProductSku.Text = p.Sku;

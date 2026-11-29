@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
             StartupDiagnostics.Write("MainWindow: accessibility API unavailable", ex);
             accessibility = null;
         }
-        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I07";
+        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I08";
         Navigation.SelectedItem = HomeItem;
         ShowPage();
         ApplyPalette();
