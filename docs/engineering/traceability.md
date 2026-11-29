@@ -11,3 +11,4 @@ Los demás RF permanecen backlog; mapa por módulo en [roadmap](../product/roadm
 | RF061–064, RF206–225, RNF16 | US-004 (base persistencia) | LocalStoreTests: WAL, atomicidad, dedup, aislamiento, ACK | I05 CI independiente; sincronización cloud pendiente |
 | RF001–010, RF179–184, RF189–191 (parcial) | Alta de sucursal y sesión local | LocalIdentityTests, LocalIdentityStoreTests; QA onboarding | I06 candidato; MFA y autorización central pendientes |
 | RF011–012, RF014, RF018–020, RF023, RF026 (parcial) | Catálogo autorizado | CatalogProductTests, LocalCatalogTests | I07 candidato; QA UI pendiente |
+| RF045–052, RF054–055, RF060, RF025 (parcial) | Price book, quote and atomic CSV new product import | PriceQuoteTests, LocalPriceBookTests, CatalogCsvTests, LocalCatalogImportTests | I08 candidato; XLSX, autorización y QA físico pendientes |
