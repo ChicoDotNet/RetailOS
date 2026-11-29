@@ -14,24 +14,40 @@ public sealed partial class MainWindow : Window
 {
     private readonly ShellNavigation navigation = new();
     private readonly CultureInfo culture = CultureInfo.GetCultureInfo("es-MX");
-    private readonly AccessibilitySettings accessibility = new();
+    private AccessibilitySettings? accessibility;
     private JsonElement themes;
     private bool initialized;
     private System.Diagnostics.Process? companion;
 
     public MainWindow()
     {
+        StartupDiagnostics.Write("MainWindow: before InitializeComponent");
         InitializeComponent();
+        StartupDiagnostics.Write("MainWindow: XAML loaded");
         using (var tokens = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "tokens.json"))))
             themes = tokens.RootElement.GetProperty("themes").Clone();
+        StartupDiagnostics.Write("MainWindow: tokens loaded");
         initialized = true;
         ShellRoot.ActualThemeChanged += (_, _) => ApplyPalette();
-        accessibility.HighContrastChanged += Accessibility_HighContrastChanged;
-        Closed += (_, _) => accessibility.HighContrastChanged -= Accessibility_HighContrastChanged;
+        try
+        {
+            accessibility = new AccessibilitySettings();
+            accessibility.HighContrastChanged += Accessibility_HighContrastChanged;
+            Closed += (_, _) =>
+            {
+                if (accessibility is not null) accessibility.HighContrastChanged -= Accessibility_HighContrastChanged;
+            };
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            StartupDiagnostics.Write("MainWindow: accessibility API unavailable", ex);
+            accessibility = null;
+        }
         VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I03";
         Navigation.SelectedItem = HomeItem;
         ShowPage();
         ApplyPalette();
+        StartupDiagnostics.Write("MainWindow: initialization complete");
     }
 
     private void Navigation_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -139,7 +155,7 @@ public sealed partial class MainWindow : Window
     private void ApplyPalette()
     {
         if (!initialized) return;
-        if (accessibility.HighContrast)
+        if (accessibility is null || accessibility.HighContrast)
         {
             ShellRoot.ClearValue(Panel.BackgroundProperty);
             StatusCard.ClearValue(Border.BackgroundProperty);
