@@ -50,6 +50,13 @@ public sealed class SaleCart
     }
 
     public bool Remove(Guid lineId) => lines.RemoveAll(x => x.Id == lineId) != 0;
+
+    internal SaleCart Copy()
+    {
+        var copy = new SaleCart(Id, PriceListId);
+        copy.lines.AddRange(lines);
+        return copy;
+    }
 }
 public sealed class CartWorkspace
 {
@@ -68,12 +75,7 @@ public sealed class CartWorkspace
         if (held.Count >= 20) throw new InvalidOperationException("Held cart limit reached.");
         var id = Current.Id;
         // Clone to isolate the held cart from references previously handed to the presenter.
-        var snapshot = new SaleCart(id, priceListId);
-        foreach (var line in Current.Lines)
-        {
-            var copy = snapshot.SetQuote(line.Quote);
-            snapshot.SetDiscount(copy.Id, line.Discount);
-        }
+        var snapshot = Current.Copy();
         held.Add(id, snapshot);
         Current = new SaleCart(Guid.NewGuid(), priceListId);
         return id;
