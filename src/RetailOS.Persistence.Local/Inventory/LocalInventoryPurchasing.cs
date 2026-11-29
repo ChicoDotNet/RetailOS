@@ -132,8 +132,9 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         var movements = new List<StockMovement>();
         foreach (var item in command.Lines)
         {
-            order = order.Receive(item.OrderLineId, item.Quantity);
             var line = byId[item.OrderLineId];
+            if (item.Quantity > line.OrderedQuantity - line.ReceivedQuantity) return new(InventoryStatus.Conflict, null);
+            order = order.Receive(item.OrderLineId, item.Quantity);
             var stockQuantity = checked(item.Quantity * line.PurchaseFactorToStock);
             var costPerStockUnit = checked(line.UnitCostPerPurchaseUnit / line.PurchaseFactorToStock);
             var movement = StockMovement.Create(Guid.NewGuid(), line.ProductId, InventoryMovementKind.PurchaseReceipt,
@@ -182,7 +183,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
             var same = prior.ProductId == draft.ProductId && prior.Kind == (int)draft.Kind &&
                 prior.QuantityDelta == (draft.Kind == InventoryMovementKind.AdjustmentOut ? -draft.Quantity : draft.Quantity) &&
                 prior.CostPerStockUnit == draft.CostPerStockUnit && prior.Reason == draft.Reason.Trim() &&
-                prior.ActorId == actor.UserId && prior.OccurredAtUtc == draft.OccurredAtUtc.ToUniversalTime();
+                prior.ActorId == actor.UserId && (draft.OccurredAtUtc == default || prior.OccurredAtUtc == draft.OccurredAtUtc.ToUniversalTime());
             var stockPrior = await StockInfoAsync(db, scope.TenantId, scope.BranchId, product, ct);
             return same ? new(InventoryStatus.AlreadyRecorded, stockPrior) : new(InventoryStatus.Conflict, stockPrior);
         }
