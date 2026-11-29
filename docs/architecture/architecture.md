@@ -1,0 +1,66 @@
+# Arquitectura conceptual y ADR iniciales
+
+Estado: decisiones de dirección, no implementación validada. Monolito modular inicialmente; separar contratos, dominio, casos de uso, persistencia, hosts y adaptadores sin microservicios prematuros.
+
+```mermaid
+flowchart LR
+  D[Desktop WinUI / WinForms] --> L[API local]
+  W[WebView2 local] --> L
+  H[Adaptadores hardware] --> L
+  L --> S[(SQLite local)]
+  S --> O[Worker Outbox]
+  O <-->|HTTPS push/pull| C[API central]
+  C --> A[(Azure SQL)]
+  B[Back office React] --> C
+  C --> P[PAC / integraciones]
+```
+
+MonoCaja usa servicio local en el equipo; MultiCaja usa servicio local único por sucursal, nunca SQLite sobre carpeta de red. Si falla LAN/servidor local, no se promete autonomía de cada caja: contingencia y recuperación por validar. Nube no requerida para cobro local, pero timbrado, pagos electrónicos y consultas remotas dependen de proveedor. APIs locales deben autenticarse y limitar exposición; el desktop no posee autoridad por sí solo.
+
+## ADRs
+| ADR | Decisión | Estado / evidencia pendiente |
+|---|---|---|
+| 001 | .NET 11 / C# 15 como intención; pin estable y fallback .NET 10 LTS si incompatibilidad justificada | I01 valida SDK y paquetes |
+| 002 | WinUI 3 shell, WinForms MVP para tareas intensivas, WebView2 React local para experiencias reutilizables; preferir límites de ventana/proceso | I04 spike foco, DPI, teclado, latencia, memoria, accesibilidad y empaquetado |
+| 003 | SQLite WAL local (un escritor coordinado), EF Core; Azure SQL central | I05 transacciones, migración, respaldo y restore |
+| 004 | Identificadores globales; tenant/sucursal desde I01; ledger de movimientos y Outbox atómico | I05/I29 prueba de fallos y replay |
+| 005 | API ASP.NET Core OpenAPI; StandardResult y PagedStandardResult; clientes generados cuando viable | I26 contratos y compatibilidad |
+| 006 | Cloud opcional: App Service, Key Vault, Blob, Service Bus según necesidad, Functions, SignalR, OpenTelemetry/App Insights | I25 costo, seguridad y disponibilidad |
+| 007 | Auth local segura, OIDC/OAuth central, permisos cacheados acotados y revocación | I06/I26 políticas y tests |
+| 008 | MSIX candidato; instalador alternativo si servicios/controladores requieren otra distribución | I04/I48 firma y actualización |
+| 009 | IA/MCP consume servicios autorizados; no SQL directo ni escrituras autónomas | I37/I38 threat model |
+
+## Límites de módulos
+Domain: reglas puras; Application: casos de uso y permisos; Contracts: DTO/eventos; Persistence.Local/Cloud: EF y mapeo; Infrastructure: adaptadores; Api.Local/Cloud: transporte; Sync.Worker: reconciliación; Hardware/Fiscal: integraciones; Desktop.WinUI y Desktop.WinForms: UI; Web/BackOffice: React TS Vite Fluent UI v9; tests por riesgo. No EF rastreado fuera de persistencia. Mantener dinero/peso decimal, timestamps UTC + zona comercial, histórico de precio/impuesto/costo por línea.
+
+## Sincronización v1 (propuesta)
+Outbox y transacción de negocio juntos. Envelope: eventId, tenantId, branchId, deviceId, aggregateId, aggregateVersion, schemaVersion, occurredAtUtc, correlationId, tipo y payload mínimo. Autenticar dispositivo, comprobar pertenencia en servidor (no confiar en payload), validar esquema, deduplicar con restricción persistente y registrar inbox y efecto en una transacción. ACK por evento solo tras commit durable; cursores monotónicos opacos por ámbito, persistir junto al cambio aplicado. Reintento con backoff/jitter, cola de errores visible, no eliminar sin ACK; snapshots consistentes con cursor y recuperación; replays preservan IDs. No depender del reloj del cliente para ordenar. Catálogo/precios/permisos central con versiones; ventas/caja/inventario de origen inmutables; clientes/proveedores con versión y conflicto explícito. Traspaso mediante estados; no sobrescribir balances. Restauro antiguo requiere cuarentena y conciliación antes de reenviar. Monederos/crédito compartido offline: límites locales o bloqueo de operaciones que requieran saldo central; política pendiente. Inventario remoto marca fecha de actualización y no garantiza disponibilidad.
+
+```mermaid
+sequenceDiagram
+  participant L as Sucursal
+  participant C as API central
+  L->>L: Commit negocio + Outbox
+  L->>C: Push lote
+  C->>C: Validar y deduplicar; commit
+  C-->>L: ACK por evento
+  L->>L: Marcar confirmación durable
+  L->>C: Pull desde cursor
+  C-->>L: Cambios + cursor
+  L->>L: Aplicar cambios y cursor atómicamente
+```
+
+API propuesta bajo /api/v1: products (GET/POST), branches (GET), inventory (GET), sales (GET/POST), orders (POST), customers (GET), prices (GET), transfers (POST), sync/push (POST), sync/pull (GET), sync/bootstrap (POST), sync/status (GET), reports/sales (GET), webhooks (POST). Contratos detallados en iteración correspondiente. HTTP status semántico y StandardResult; pagination, versionado, idempotency keys, cuotas y auditoría. No exponer secretos ni PII en logs.
+
+## Riesgos
+| Riesgo | Prioridad | Mitigación / gate |
+|---|---|---|
+| Interoperabilidad UI y recursos | Alta | I04 spike y fallback de ventana separada |
+| Pérdida/duplicación de venta | Crítica | I05/I12/I29 fault injection y restore |
+| Fraude/offline y revocación | Alta | I06 expiración y autorización crítica |
+| Fiscal y pagos inciertos | Crítica | I23/I44 PAC sandbox, conciliación, revisión |
+| Hardware heterogéneo | Alta | I10/I46 matriz por modelo y drivers |
+| Licencias y datos públicos | Alta | PO verifica modelo y secretos; fixtures sintéticas |
+| Recuperación y costo cloud | Alta | I25/I42 pruebas y presupuesto aprobado |
+
+Objetivos RPO/RTO centrales no protegen por sí mismos ventas locales no sincronizadas. Definir copia segura local y prueba de pérdida física antes del piloto.
