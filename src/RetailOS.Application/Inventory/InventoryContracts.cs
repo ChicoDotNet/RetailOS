@@ -1,4 +1,6 @@
+using RetailOS.Application.Catalog;
 using RetailOS.Contracts.Inventory;
+using RetailOS.Domain.Purchasing;
 using RetailOS.Domain.Inventory;
 
 namespace RetailOS.Application.Inventory;

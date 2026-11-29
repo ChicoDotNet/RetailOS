@@ -1,3 +1,4 @@
+using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
 using RetailOS.Domain.Inventory;
 using RetailOS.Contracts.Inventory;
