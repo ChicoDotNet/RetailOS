@@ -1,7 +1,7 @@
 namespace RetailOS.Application.Identity;
 
 public enum LocalRole { Owner = 1, Manager = 2, Cashier = 3 }
-public enum LocalPermission { ConfigureBranch = 1, ManageIdentity, ReadCatalog, ManageCatalog, OpenRegister, Checkout, ApproveReturn, ViewReports, RecordInventory, SyncAdministration, ManagePurchasing }
+public enum LocalPermission { ConfigureBranch = 1, ManageIdentity, ReadCatalog, ManageCatalog, OpenRegister, Checkout, ApproveReturn, ViewReports, RecordInventory, SyncAdministration }
 
 public static class LocalPermissions
 {
@@ -13,7 +13,7 @@ public static class LocalPermissions
             LocalRole.Owner => true,
             LocalRole.Manager => permission is LocalPermission.ReadCatalog or LocalPermission.ManageCatalog
                 or LocalPermission.OpenRegister or LocalPermission.Checkout or LocalPermission.ApproveReturn
-                or LocalPermission.ViewReports or LocalPermission.RecordInventory or LocalPermission.ManagePurchasing,
+                or LocalPermission.ViewReports or LocalPermission.RecordInventory,
             LocalRole.Cashier => permission is LocalPermission.ReadCatalog or LocalPermission.OpenRegister or LocalPermission.Checkout,
             _ => false
         };
