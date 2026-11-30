@@ -48,6 +48,7 @@ No registrar, copiar a tickets ni enviar estos valores a soporte.
 - `GET/POST /api/v1/shifts/*`
 - `POST /api/v1/checkout`
 - `GET /api/v1/receipts/pending`
+- `GET /api/v1/receipts/{saleId:guid}`: reconciliación de un folio confirmado, filtrada por usuario y caja
 
 Los endpoints de negocio requieren terminal y token de usuario coincidentes. Las respuestas y contratos siguen siendo de entrenamiento.
 
