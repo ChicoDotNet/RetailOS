@@ -13,6 +13,7 @@ namespace RetailOS.Desktop.WinUI;
 public sealed partial class MainWindow
 {
     private InventoryPurchasingService? inventory;
+    private AdvancedPurchasingService? advancedPurchasing;
     private bool inventoryBusy;
     private bool inventoryCanManage;
     private string? inventorySessionToken;
@@ -23,10 +24,16 @@ public sealed partial class MainWindow
     private DateTimeOffset? pendingAdjustmentAt;
     private ProductEntry? inventoryProduct;
     private PurchaseOrderInfo? selectedPurchaseOrder;
+    private ProductEntry? supplierTermsProduct;
 
     private sealed record PurchaseOrderDisplay(PurchaseOrderInfo Order)
     {
         public string Label => $"{Order.Number} · {Order.SupplierName} · {Order.Status}";
+    }
+    private sealed record SupplierTermsDisplay(SupplierProductTermsInfo Terms)
+    {
+        public string Label => $"{(Terms.Preferred ? "★ " : "")}{Terms.SupplierName} · {Terms.UnitCostPerPurchaseUnit:C2} · mín. {Terms.MinimumOrderQuantity:G29} · {Terms.LeadTimeDays} días · v{Terms.Version}" +
+            (Terms.Active ? "" : " · inactiva");
     }
     private sealed record StockMovementDisplay(StockMovementInfo Movement)
     {
@@ -53,11 +60,14 @@ public sealed partial class MainWindow
         if (!inventoryCanManage)
         {
             inventoryProduct = null;
+            supplierTermsProduct = null;
             selectedPurchaseOrder = null;
             SupplierList.ItemsSource = null;
             PurchaseSupplierInput.ItemsSource = null;
             PurchaseOrderList.ItemsSource = null;
             StockLedgerList.ItemsSource = null;
+            SupplierTermsList.ItemsSource = null;
+            SupplierTermsProductText.Text = "";
             StockResult.Text = "";
         }
         if (session is null) InventoryFeedback.Text = "Inicia sesión como propietario o encargado para administrar compras e inventario.";
@@ -75,6 +85,17 @@ public sealed partial class MainWindow
         await Task.Run(() => store.InitializeAsync());
         inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store));
         return inventory;
+    }
+
+    private async Task<AdvancedPurchasingService?> GetAdvancedPurchasingAsync()
+    {
+        if (identity is null) return null;
+        if (advancedPurchasing is not null) return advancedPurchasing;
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
+        var store = new LocalStore(path);
+        await Task.Run(() => store.InitializeAsync());
+        advancedPurchasing = new AdvancedPurchasingService(identity, new LocalAdvancedPurchasing(store));
+        return advancedPurchasing;
     }
 
     private async Task RunInventoryAsync(Func<InventoryPurchasingService, string, Task> work)
@@ -131,12 +152,18 @@ public sealed partial class MainWindow
         var selectedSupplier = (PurchaseSupplierInput.SelectedItem as SupplierInfo)?.Id;
         SupplierList.ItemsSource = suppliers.Value;
         PurchaseSupplierInput.ItemsSource = suppliers.Value;
+        SupplierTermsSupplierInput.ItemsSource = suppliers.Value;
         PurchaseSupplierInput.SelectedItem = suppliers.Value.FirstOrDefault(x => x.Id == selectedSupplier) ?? suppliers.Value.FirstOrDefault();
         var selectedOrder = selectedPurchaseOrder?.Id;
         var display = orders.Value.Select(x => new PurchaseOrderDisplay(x)).ToArray();
         PurchaseOrderList.ItemsSource = display;
         PurchaseOrderList.SelectedItem = display.FirstOrDefault(x => x.Order.Id == selectedOrder);
         InventoryFeedback.Text = $"{suppliers.Value.Count} proveedores · {orders.Value.Count} órdenes recientes · almacén principal por sucursal.";
+        if (supplierTermsProduct is not null)
+        {
+            var advanced = await GetAdvancedPurchasingAsync();
+            if (advanced is not null && token == sessionToken) await RefreshSupplierTermsAsync(advanced, token);
+        }
     }
 
     private async void SupplierCreate_Click(object sender, RoutedEventArgs args)
@@ -154,6 +181,90 @@ public sealed partial class MainWindow
                 await RefreshInventoryAsync(service, token);
                 PurchaseSupplierInput.SelectedItem = (PurchaseSupplierInput.ItemsSource as IReadOnlyList<SupplierInfo>)?.FirstOrDefault(x => x.Id == result.Value!.Id);
             }
+        });
+    }
+
+    private async Task RefreshSupplierTermsAsync(AdvancedPurchasingService service, string token)
+    {
+        if (supplierTermsProduct is null) return;
+        var result = await Task.Run(() => service.ListTermsAsync(token, supplierTermsProduct.Product.Id));
+        if (token != sessionToken) return;
+        if (result.Status != InventoryStatus.Success || result.Value is null)
+        { InventoryFeedback.Text = InventoryMessage(result.Status, "Condiciones consultadas."); return; }
+        var currentSupplier = (SupplierTermsSupplierInput.SelectedItem as SupplierInfo)?.Id;
+        var displays = result.Value.Select(x => new SupplierTermsDisplay(x)).ToArray();
+        SupplierTermsList.ItemsSource = displays;
+        SupplierTermsList.SelectedItem = displays.FirstOrDefault(x => x.Terms.SupplierId == currentSupplier);
+        SupplierTermsProductText.Text = $"{supplierTermsProduct.Product.Sku} · {supplierTermsProduct.Product.Name} · unidad de compra {supplierTermsProduct.Product.PurchaseUnit.Symbol}";
+    }
+
+    private async void SupplierTermsLookup_Click(object sender, RoutedEventArgs args)
+    {
+        var code = SupplierTermsSkuInput.Text.Trim();
+        if (!inventoryCanManage || inventoryBusy || code.Length == 0) return;
+        await RunInventoryAsync(async (_, token) =>
+        {
+            supplierTermsProduct = await FindInventoryProductAsync(token, code);
+            if (supplierTermsProduct is null) { SupplierTermsProductText.Text = "El código no identifica exactamente un producto activo."; SupplierTermsList.ItemsSource = null; return; }
+            var advanced = await GetAdvancedPurchasingAsync();
+            if (advanced is not null && token == sessionToken) await RefreshSupplierTermsAsync(advanced, token);
+        });
+    }
+
+    private void SupplierTermsSelection_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (!initialized || SupplierTermsList.SelectedItem is not SupplierTermsDisplay selected) return;
+        var terms = selected.Terms;
+        if (SupplierTermsSupplierInput.ItemsSource is IReadOnlyList<SupplierInfo> suppliers)
+            SupplierTermsSupplierInput.SelectedItem = suppliers.FirstOrDefault(x => x.Id == terms.SupplierId);
+        SupplierTermsVendorSkuInput.Text = terms.SupplierSku ?? "";
+        SupplierTermsCostInput.Text = terms.UnitCostPerPurchaseUnit.ToString(culture);
+        SupplierTermsMinimumInput.Text = terms.MinimumOrderQuantity.ToString(culture);
+        SupplierTermsLeadInput.Text = terms.LeadTimeDays.ToString(CultureInfo.InvariantCulture);
+        SupplierTermsPreferredInput.IsChecked = terms.Preferred;
+        SupplierTermsActiveInput.IsChecked = terms.Active;
+    }
+
+    private async void SupplierTermsSave_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || supplierTermsProduct is null ||
+            SupplierTermsSupplierInput.SelectedItem is not SupplierInfo supplier ||
+            !TryInventoryNumber(SupplierTermsCostInput.Text, out var cost) || cost < 0 ||
+            !TryInventoryNumber(SupplierTermsMinimumInput.Text, out var minimum) || minimum <= 0 ||
+            !int.TryParse(SupplierTermsLeadInput.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lead) || lead is < 0 or > 365)
+        { InventoryFeedback.Text = "Consulta un producto y captura proveedor, costo, mínimo y plazo válidos."; return; }
+        var current = (SupplierTermsList.ItemsSource as SupplierTermsDisplay[])?.FirstOrDefault(x => x.Terms.SupplierId == supplier.Id)?.Terms;
+        var draft = new SupplierProductTermsDraft(supplier.Id, supplierTermsProduct.Product.Id, supplierTermsProduct.Version,
+            current?.Version ?? 0, SupplierTermsVendorSkuInput.Text, cost, minimum, lead,
+            SupplierTermsPreferredInput.IsChecked == true, SupplierTermsActiveInput.IsChecked == true);
+        await RunInventoryAsync(async (_, token) =>
+        {
+            var advanced = await GetAdvancedPurchasingAsync();
+            if (advanced is null) return;
+            var result = await Task.Run(() => advanced.SaveTermsAsync(token, draft));
+            if (token != sessionToken) return;
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Condiciones de proveedor guardadas e historial actualizado.");
+            if (result.Status == InventoryStatus.Success) await RefreshSupplierTermsAsync(advanced, token);
+        });
+    }
+
+    private async void PurchaseUsePreferred_Click(object sender, RoutedEventArgs args)
+    {
+        var code = PurchaseSkuInput.Text.Trim();
+        if (!inventoryCanManage || inventoryBusy || code.Length == 0) return;
+        await RunInventoryAsync(async (_, token) =>
+        {
+            var product = await FindInventoryProductAsync(token, code);
+            var advanced = await GetAdvancedPurchasingAsync();
+            if (product is null || advanced is null) { InventoryFeedback.Text = "No se encontró el producto."; return; }
+            var result = await Task.Run(() => advanced.ListTermsAsync(token, product.Product.Id));
+            var preferred = result.Value?.FirstOrDefault(x => x.Active && x.Preferred);
+            if (preferred is null) { InventoryFeedback.Text = "Este producto no tiene proveedor preferido activo."; return; }
+            if (PurchaseSupplierInput.ItemsSource is IReadOnlyList<SupplierInfo> suppliers)
+                PurchaseSupplierInput.SelectedItem = suppliers.FirstOrDefault(x => x.Id == preferred.SupplierId);
+            PurchaseCostInput.Text = preferred.UnitCostPerPurchaseUnit.ToString(culture);
+            PurchaseQtyInput.Text = preferred.MinimumOrderQuantity.ToString(culture);
+            InventoryFeedback.Text = $"Proveedor preferido aplicado: {preferred.SupplierName} · entrega estimada {preferred.LeadTimeDays} días.";
         });
     }
 

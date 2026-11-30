@@ -167,12 +167,30 @@
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
+         <TextBlock Text="Proveedores por producto" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBox x:Name="SupplierTermsSkuInput" Header="SKU o código de barras del producto" MaxLength="64"/>
+         <Button Content="Consultar alternativas" Click="SupplierTermsLookup_Click"/>
+         <TextBlock x:Name="SupplierTermsProductText" TextWrapping="Wrap"/>
+         <ComboBox x:Name="SupplierTermsSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
+         <TextBox x:Name="SupplierTermsVendorSkuInput" Header="SKU del proveedor (opcional)" MaxLength="64"/>
+         <TextBox x:Name="SupplierTermsCostInput" Header="Costo neto por unidad de compra (MXN)" InputScope="Number"/>
+         <TextBox x:Name="SupplierTermsMinimumInput" Header="Cantidad mínima de compra" Text="1" InputScope="Number"/>
+         <TextBox x:Name="SupplierTermsLeadInput" Header="Días de entrega estimados" Text="0" InputScope="Number"/>
+         <CheckBox x:Name="SupplierTermsPreferredInput" Content="Proveedor preferido para este producto"/>
+         <CheckBox x:Name="SupplierTermsActiveInput" Content="Condición activa" IsChecked="True"/>
+         <Button Content="Guardar condiciones" Style="{StaticResource AccentButtonStyle}" Click="SupplierTermsSave_Click"/>
+         <ListView x:Name="SupplierTermsList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="SupplierTermsSelection_Changed"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
          <TextBlock Text="Orden de compra" Style="{StaticResource SubtitleTextBlockStyle}"/>
          <TextBlock Text="Este primer flujo captura un producto por orden. El costo es neto por unidad de compra, antes de impuestos." TextWrapping="Wrap"/>
          <ComboBox x:Name="PurchaseSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
          <TextBox x:Name="PurchaseSkuInput" Header="SKU o código de barras" MaxLength="64"/>
          <TextBox x:Name="PurchaseQtyInput" Header="Cantidad en unidad de compra" Text="1" InputScope="Number"/>
          <TextBox x:Name="PurchaseCostInput" Header="Costo neto por unidad de compra (MXN)" InputScope="Number"/>
+         <Button Content="Usar proveedor preferido" Click="PurchaseUsePreferred_Click"/>
          <Button Content="Crear orden de compra" Style="{StaticResource AccentButtonStyle}" Click="PurchaseOrderCreate_Click"/>
          <TextBlock Text="Órdenes recientes" FontWeight="SemiBold"/>
          <ListView x:Name="PurchaseOrderList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseOrderSelection_Changed"/>
@@ -200,7 +218,7 @@
          <ListView x:Name="StockLedgerList" MaxHeight="220" DisplayMemberPath="Label"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="Primer almacén: Principal. No incluye cuentas por pagar, CFDI, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+       <TextBlock Text="Primer almacén: Principal. I14a añade proveedores alternativos e historial de costos; cuentas por pagar, CFDI, múltiples almacenes, costeo PEPS/promedio y caducidades siguen pendientes." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">
