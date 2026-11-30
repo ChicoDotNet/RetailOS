@@ -90,4 +90,51 @@ public sealed class RemotePosSessionTests
         Assert.AreEqual(PosStatus.Denied, (await pos.OpenAsync(Guid.NewGuid())).Status);
         Assert.IsNull((await pos.ReadAsync()).Cart);
     }
+
+    private sealed class UncertainBackend(ProductEntry product, PriceListInfo list, SalePrice price) : IPosReadBackend, IPosCheckoutBackend
+    {
+        public readonly List<CheckoutCommand> Commands = [];
+        private bool fail = true;
+        /// <inheritdoc/>
+        public Task<bool> IsAuthorizedAsync(CancellationToken ct = default) => Task.FromResult(true);
+        /// <inheritdoc/>
+        public Task<PriceBookResult<IReadOnlyList<PriceListInfo>>> ListsAsync(CancellationToken ct = default) =>
+            Task.FromResult(new PriceBookResult<IReadOnlyList<PriceListInfo>>(PriceBookStatus.Success, new[] { list }));
+        /// <inheritdoc/>
+        public Task<CatalogResult<IReadOnlyList<ProductEntry>>> SearchAsync(string query, int limit, CancellationToken ct = default) =>
+            Task.FromResult(new CatalogResult<IReadOnlyList<ProductEntry>>(CatalogStatus.Success, new[] { product }));
+        /// <inheritdoc/>
+        public Task<PriceBookResult<SalePrice>> QuoteAsync(Guid productId, Guid listId, decimal quantity, CancellationToken ct = default) =>
+            Task.FromResult(new PriceBookResult<SalePrice>(PriceBookStatus.Success, price));
+        /// <inheritdoc/>
+        public Task<CheckoutResult> CommitAsync(CheckoutCommand command, CancellationToken ct = default)
+        {
+            Commands.Add(command);
+            if (fail) { fail = false; throw new HttpRequestException("Synthetic uncertain network result."); }
+            return Task.FromResult(new CheckoutResult(CheckoutStatus.Success));
+        }
+    }
+
+    /// <summary>Retains the exact sale identifier after an uncertain network checkout and rejects a changed tender until resolved.</summary>
+    [TestMethod]
+    public async Task UncertainRemoteCheckoutRetriesExactCommand()
+    {
+        var list = new PriceListInfo(Guid.NewGuid(), "Menudeo");
+        var unit = UnitOfMeasure.Create("pza", QuantityDimension.Piece, 1m);
+        var catalogProduct = CatalogProduct.Create(Guid.NewGuid(), "NET-1", "Producto", Guid.NewGuid(), ProductKind.Stocked,
+            unit, unit, unit, []);
+        var entry = new ProductEntry(catalogProduct, 1, true);
+        var price = new SalePrice(catalogProduct.Id, 1, Guid.NewGuid(), 1, 30m, false);
+        var backend = new UncertainBackend(entry, list, price);
+        var pos = new PosSession(backend);
+        Assert.AreEqual(PosStatus.Success, (await pos.OpenAsync(list.Id)).Status);
+        Assert.AreEqual(30m, (await pos.AddCodeAsync("NET-1", 1)).Cart!.Total);
+        await Assert.ThrowsExceptionAsync<HttpRequestException>(() => pos.CheckoutCashAsync(backend, 50m));
+        Assert.AreEqual(CheckoutStatus.Conflict, (await pos.CheckoutCashAsync(backend, 60m)).Checkout.Status);
+        var result = await pos.CheckoutCashAsync(backend, 50m);
+        Assert.AreEqual(CheckoutStatus.Success, result.Checkout.Status);
+        Assert.AreEqual(2, backend.Commands.Count);
+        Assert.AreEqual(backend.Commands[0].SaleId, backend.Commands[1].SaleId);
+        Assert.AreEqual(backend.Commands[0], backend.Commands[1]);
+    }
 }
