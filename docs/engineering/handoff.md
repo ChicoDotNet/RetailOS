@@ -40,3 +40,6 @@ pwsh -File scripts/verify.ps1
 pwsh -File scripts/run-hybrid.ps1
 ```
 Ejecutar comandos solo si la rama sigue activa; si ya se integró, partir de dev actualizado según política Git. Proteger datos locales, no subir SQLite reales ni credenciales. No forzar ramas compartidas.
+
+## Evidencia adicional
+PR [#32](https://github.com/ChicoDotNet/RetailOS/pull/32), candidato a dev. CI de motor/migración af8ef0d (46361850781) y UI a47256f (46361933167): success observado. Pruebas de lote sin implementación 2d3e678 (46362018434): failure observado, causa no inspeccionada. CI de CSV 892f202, detección e71ccf4 y revisión final todavía en curso al consultar. No promover hasta verificar el HEAD remoto.

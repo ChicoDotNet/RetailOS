@@ -33,3 +33,6 @@ P5: paquete declarativo versionado, autenticidad, compatibilidad, descarga/cach�
 
 ## SCRUMban
 Estado: candidato de feature; avance: funcionalidad y pruebas publicadas, CI del corte anterior verde; siguiente: verificar nuevo CI, corregir y continuar P5; bloqueos: aceptación física, fuente GTIN, firma/hosting de ClickOnce y paquetes.
+
+## Evidencia adicional
+PR [#32](https://github.com/ChicoDotNet/RetailOS/pull/32), candidato a dev. CI de motor/migración af8ef0d (46361850781) y UI a47256f (46361933167): success observado. Pruebas de lote sin implementación 2d3e678 (46362018434): failure observado, causa no inspeccionada. CI de CSV 892f202, detección e71ccf4 y revisión final todavía en curso al consultar. No promover hasta verificar el HEAD remoto.
