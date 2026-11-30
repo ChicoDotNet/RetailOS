@@ -16,7 +16,7 @@ public sealed record PurchaseOrderInfo(Guid Id, string Number, Guid SupplierId, 
     PurchaseOrderStatus Status, IReadOnlyList<PurchaseOrderLineInfo> Lines, DateTimeOffset CreatedAtUtc);
 public sealed record ReceiptLineDraft(Guid OrderLineId, decimal Quantity);
 public sealed record ReceiptCommand(Guid ReceiptId, Guid OrderId, IReadOnlyList<ReceiptLineDraft> Lines, DateTimeOffset ReceivedAtUtc);
-public sealed record PurchaseReceiptLineInfo(Guid OrderLineId, Guid ProductId, string Sku, string ProductName,
+public sealed record PurchaseReceiptLineInfo(Guid OrderLineId, Guid ProductId, int ProductVersion, string Sku, string ProductName,
     decimal PurchaseQuantity, decimal StockQuantity, string StockUnit);
 public sealed record PurchaseReceiptInfo(Guid Id, Guid OrderId, DateTimeOffset ReceivedAtUtc,
     IReadOnlyList<PurchaseReceiptLineInfo> Lines);
