@@ -16,6 +16,7 @@ namespace RetailOS.Desktop.WinForms;
 internal sealed class PosPanel : UserControl
 {
     private readonly CultureInfo culture = CultureInfo.GetCultureInfo("es-MX");
+    private readonly TextBox registerCode = new() { Width = 105, Text = "CAJA-01", AccessibleName = "Código de caja", MaxLength = 64 };
     private readonly TextBox username = new() { Width = 130, AccessibleName = "Usuario", PlaceholderText = "Usuario", MaxLength = 64 };
     private readonly TextBox password = new() { Width = 180, AccessibleName = "Contraseña", PlaceholderText = "Contraseña", UseSystemPasswordChar = true, MaxLength = 128 };
     private readonly Button login = new() { Text = "Iniciar sesión", AutoSize = true };
@@ -72,7 +73,7 @@ internal sealed class PosPanel : UserControl
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.Controls.Add(new Label { AutoSize = true, Font = new Font("Segoe UI", 19, FontStyle.Bold), Text = "Punto de venta · Entrenamiento" }, 0, 0);
-        root.Controls.Add(Flow(username, password, login, logout, sessionLabel), 0, 1);
+        root.Controls.Add(Flow(new Label { Text = "Caja", AutoSize = true }, registerCode, username, password, login, logout, sessionLabel), 0, 1);
         root.Controls.Add(workspace, 0, 2);
         root.Controls.Add(status, 0, 3);
 
@@ -175,6 +176,7 @@ internal sealed class PosPanel : UserControl
             {
                 UseWaitCursor = false;
                 login.Enabled = token is null;
+                registerCode.Enabled = token is null;
                 logout.Enabled = token is not null;
                 workspace.Enabled = token is not null;
             }
@@ -185,6 +187,7 @@ internal sealed class PosPanel : UserControl
     {
         if (busy || token is not null) return Task.CompletedTask;
         var user = username.Text;
+        var code = registerCode.Text.Trim();
         var secret = password.Text;
         password.Clear();
         return RunAsync(async () =>
@@ -192,7 +195,7 @@ internal sealed class PosPanel : UserControl
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data");
             identity = await Task.Run(() => new LocalIdentityStore(Path.Combine(folder, "identity.db")));
             await Task.Run(() => identity.InitializeAsync());
-            var result = await Task.Run(() => identity.LoginAsync(user, secret));
+            var result = await Task.Run(() => identity.LoginAtRegisterAsync(user, secret, code));
             if (result.Session is not { } session)
             {
                 status.Text = result.Status == LoginStatus.NotProvisioned ? "Configura una sucursal en WinUI antes de iniciar sesión."
@@ -220,7 +223,7 @@ internal sealed class PosPanel : UserControl
                 }
                 token = session.Token;
                 lists.DataSource = available.Value?.ToArray();
-                sessionLabel.Text = $"{session.Username} · {session.Installation.Branch}";
+                sessionLabel.Text = $"{session.Username} · {session.Installation.Branch} · {code.ToUpperInvariant()}";
                 if (lists.SelectedItem is PriceListInfo list)
                     Apply(await Task.Run(() => pos.OpenAsync(list.Id)), "Caja de entrenamiento lista.");
                 else status.Text = "Crea una lista de precios desde el catálogo WinUI.";
@@ -243,7 +246,7 @@ internal sealed class PosPanel : UserControl
         lines.Rows.Clear(); matches.DataSource = null; lists.DataSource = null; held.DataSource = null;
         total.Text = "$0.00"; approval.Text = "Sin sesión"; sessionLabel.Text = "Sin sesión";
         search.Clear(); quantity.Text = "1"; discount.Text = "0"; password.Clear();
-        workspace.Enabled = false; login.Enabled = !busy; logout.Enabled = false;
+        workspace.Enabled = false; login.Enabled = !busy; logout.Enabled = false; registerCode.Enabled = true;
     }
 
     private Task CheckoutAsync()

@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         // Never mutate template children or internal WinUI controls.
         foreach (var control in new Control[] { CompanyInput, BranchInput, OwnerInput, OwnerPassword, OwnerConfirm,
             ProvisionButton, LoginUsername, LoginPassword, LoginButton, LogoutButton, NewUsername, NewPassword,
-            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton })
+            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton, RegisterCodeInput, RegisterNameInput, CreateRegisterButton })
             control.IsEnabled = enabled;
     }
 
@@ -126,6 +126,12 @@ public sealed partial class MainWindow
         LoginPanel.Visibility = info is not null && session is null ? Visibility.Visible : Visibility.Collapsed;
         SessionPanel.Visibility = session is not null ? Visibility.Visible : Visibility.Collapsed;
         ManagePanel.Visibility = session?.Role == LocalRole.Owner ? Visibility.Visible : Visibility.Collapsed;
+        RegisterSummary.Text = "";
+        if (session?.Role == LocalRole.Owner && identity is ILocalRegisters registers)
+        {
+            var items = await Task.Run(() => registers.ListRegistersAsync(session.Token));
+            RegisterSummary.Text = string.Join("\n", items.Select(x => $"{x.Code} · {x.Name}"));
+        }
         InstallationStatus.Text = info is null ? "Configura una sucursal ficticia en Configuración. No se registran ventas."
             : $"{info.Company} · {info.Branch} · {(session is null ? "Sin sesión" : "Sesión local activa")} · Sin ventas reales";
         OnCatalogIdentityChanged(session);
@@ -231,5 +237,22 @@ public sealed partial class MainWindow
                 disabled ? "Usuario desactivado" : "Usuario no desactivado", disabled ? "El acceso fue revocado." : "Verifica el nombre y los permisos."));
             if (disabled) DisableUsername.Text = "";
         }, "disable-user");
+    }
+
+    private async void CreateRegister_Click(object sender, RoutedEventArgs args)
+    {
+        if (!RequireIdentity(true) || identity is not ILocalRegisters registers) return;
+        var token = sessionToken!;
+        var code = RegisterCodeInput.Text;
+        var name = RegisterNameInput.Text;
+        await RunIdentityAsync(async () =>
+        {
+            var result = await Task.Run(() => registers.CreateRegisterAsync(token, code, name));
+            await RefreshIdentityAsync();
+            if (result is not null) RegisterCodeInput.Text = RegisterNameInput.Text = "";
+            NotifyIdentity(new(result is null ? IdentityNoticeKind.Warning : IdentityNoticeKind.Success,
+                result is null ? "Caja no registrada" : "Caja registrada",
+                result is null ? "Revisa permisos o código duplicado." : $"Usa {result.Code} al iniciar sesión en el POS de entrenamiento."));
+        }, "create-register");
     }
 }
