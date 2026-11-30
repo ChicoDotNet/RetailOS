@@ -14,6 +14,7 @@ public sealed partial class MainWindow
 {
     private InventoryPurchasingService? inventory;
     private AdvancedPurchasingService? advancedPurchasing;
+    private AccountsPayableService? accountsPayable;
     private bool inventoryBusy;
     private bool inventoryCanManage;
     private string? inventorySessionToken;
@@ -25,10 +26,15 @@ public sealed partial class MainWindow
     private ProductEntry? inventoryProduct;
     private PurchaseOrderInfo? selectedPurchaseOrder;
     private ProductEntry? supplierTermsProduct;
+    private SupplierInvoiceInfo? selectedPayable;
 
     private sealed record PurchaseOrderDisplay(PurchaseOrderInfo Order)
     {
         public string Label => $"{Order.Number} · {Order.SupplierName} · {Order.Status}";
+    }
+    private sealed record PayableDisplay(SupplierInvoiceInfo Invoice)
+    {
+        public string Label => $"{Invoice.Reference} · {Invoice.SupplierName} · vence {Invoice.DueAtUtc.LocalDateTime:d} · saldo {Invoice.Balance:C2} · {Invoice.Status}";
     }
     private sealed record SupplierTermsDisplay(SupplierProductTermsInfo Terms)
     {
@@ -62,12 +68,15 @@ public sealed partial class MainWindow
             inventoryProduct = null;
             supplierTermsProduct = null;
             selectedPurchaseOrder = null;
+            selectedPayable = null;
             SupplierList.ItemsSource = null;
             PurchaseSupplierInput.ItemsSource = null;
             PurchaseOrderList.ItemsSource = null;
             StockLedgerList.ItemsSource = null;
             SupplierTermsList.ItemsSource = null;
+            PayableList.ItemsSource = null;
             SupplierTermsProductText.Text = "";
+            PayableDetails.Text = PayableReconciliationText.Text = "";
             StockResult.Text = "";
         }
         if (session is null) InventoryFeedback.Text = "Inicia sesión como propietario o encargado para administrar compras e inventario.";
@@ -96,6 +105,17 @@ public sealed partial class MainWindow
         await Task.Run(() => store.InitializeAsync());
         advancedPurchasing = new AdvancedPurchasingService(identity, new LocalAdvancedPurchasing(store));
         return advancedPurchasing;
+    }
+
+    private async Task<AccountsPayableService?> GetAccountsPayableAsync()
+    {
+        if (identity is null) return null;
+        if (accountsPayable is not null) return accountsPayable;
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
+        var store = new LocalStore(path);
+        await Task.Run(() => store.InitializeAsync());
+        accountsPayable = new AccountsPayableService(identity, new LocalAccountsPayable(store));
+        return accountsPayable;
     }
 
     private async Task RunInventoryAsync(Func<InventoryPurchasingService, string, Task> work)
@@ -153,7 +173,10 @@ public sealed partial class MainWindow
         SupplierList.ItemsSource = suppliers.Value;
         PurchaseSupplierInput.ItemsSource = suppliers.Value;
         SupplierTermsSupplierInput.ItemsSource = suppliers.Value;
+        PayableSupplierInput.ItemsSource = suppliers.Value;
         PurchaseSupplierInput.SelectedItem = suppliers.Value.FirstOrDefault(x => x.Id == selectedSupplier) ?? suppliers.Value.FirstOrDefault();
+        if (PayableSupplierInput.SelectedItem is not SupplierInfo payableSupplier || !suppliers.Value.Any(x => x.Id == payableSupplier.Id))
+            PayableSupplierInput.SelectedItem = suppliers.Value.FirstOrDefault();
         var selectedOrder = selectedPurchaseOrder?.Id;
         var display = orders.Value.Select(x => new PurchaseOrderDisplay(x)).ToArray();
         PurchaseOrderList.ItemsSource = display;
@@ -164,6 +187,8 @@ public sealed partial class MainWindow
             var advanced = await GetAdvancedPurchasingAsync();
             if (advanced is not null && token == sessionToken) await RefreshSupplierTermsAsync(advanced, token);
         }
+        var payables = await GetAccountsPayableAsync();
+        if (payables is not null && token == sessionToken) await RefreshPayablesAsync(payables, token);
     }
 
     private async void SupplierCreate_Click(object sender, RoutedEventArgs args)
@@ -265,6 +290,106 @@ public sealed partial class MainWindow
             PurchaseCostInput.Text = preferred.UnitCostPerPurchaseUnit.ToString(culture);
             PurchaseQtyInput.Text = preferred.MinimumOrderQuantity.ToString(culture);
             InventoryFeedback.Text = $"Proveedor preferido aplicado: {preferred.SupplierName} · entrega estimada {preferred.LeadTimeDays} días.";
+        });
+    }
+
+    private async Task RefreshPayablesAsync(AccountsPayableService service, string token)
+    {
+        var result = await Task.Run(() => service.ListOpenAsync(token));
+        if (token != sessionToken) return;
+        if (result.Status != InventoryStatus.Success || result.Value is null)
+        { InventoryFeedback.Text = InventoryMessage(result.Status, "Cuentas por pagar consultadas."); return; }
+        var selected = selectedPayable?.Id;
+        var rows = result.Value.Select(x => new PayableDisplay(x)).ToArray();
+        PayableList.ItemsSource = rows;
+        PayableList.SelectedItem = rows.FirstOrDefault(x => x.Invoice.Id == selected);
+        if (selected is not null && PayableList.SelectedItem is null)
+        {
+            selectedPayable = null;
+            PayableDetails.Text = PayableReconciliationText.Text = "";
+        }
+    }
+
+    private void PayableSelection_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (!initialized || PayableList.SelectedItem is not PayableDisplay display) return;
+        selectedPayable = display.Invoice;
+        PayablePaymentAmountInput.Text = display.Invoice.Balance.ToString(culture);
+        PayableDetails.Text = $"{display.Invoice.Reference} · total {display.Invoice.Total:C2} · pagado {display.Invoice.Paid:C2} · saldo {display.Invoice.Balance:C2} · vence {display.Invoice.DueAtUtc.LocalDateTime:d}" +
+            (display.Invoice.PurchaseOrderId is Guid id ? $" · orden {id.ToString("N")[..8].ToUpperInvariant()}" : " · sin orden vinculada");
+        PayableReconciliationText.Text = "";
+    }
+
+    private async void PayableCreate_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || PayableSupplierInput.SelectedItem is not SupplierInfo selectedSupplier ||
+            !TryInventoryNumber(PayableTotalInput.Text, out var total) || total <= 0 ||
+            !int.TryParse(PayableDueDaysInput.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days is < 0 or > 3650)
+        { InventoryFeedback.Text = "Captura proveedor, referencia, total y días de crédito válidos."; return; }
+        var supplier = selectedSupplier;
+        Guid? orderId = null;
+        if (PayableLinkOrderInput.IsChecked == true)
+        {
+            if (selectedPurchaseOrder is null) { InventoryFeedback.Text = "Selecciona primero una orden de compra para vincularla."; return; }
+            supplier = (PayableSupplierInput.ItemsSource as IReadOnlyList<SupplierInfo>)?.FirstOrDefault(x => x.Id == selectedPurchaseOrder.SupplierId) ?? selectedSupplier;
+            orderId = selectedPurchaseOrder.Id;
+        }
+        var issued = DateTimeOffset.Now;
+        var draft = new SupplierInvoiceDraft(Guid.NewGuid(), supplier.Id, PayableReferenceInput.Text,
+            issued, issued.AddDays(days), total, orderId);
+        await RunInventoryAsync(async (_, token) =>
+        {
+            var service = await GetAccountsPayableAsync();
+            if (service is null) return;
+            var result = await Task.Run(() => service.CreateInvoiceAsync(token, draft));
+            if (token != sessionToken) return;
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Cuenta por pagar registrada.");
+            if (result.Status == InventoryStatus.Success)
+            {
+                selectedPayable = result.Value;
+                PayableReferenceInput.Text = PayableTotalInput.Text = "";
+                await RefreshPayablesAsync(service, token);
+            }
+        });
+    }
+
+    private async void PayablePayment_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || selectedPayable is null ||
+            !TryInventoryNumber(PayablePaymentAmountInput.Text, out var amount) || amount <= 0)
+        { InventoryFeedback.Text = "Selecciona una cuenta por pagar y captura un importe válido."; return; }
+        var method = (PayablePaymentMethodInput.SelectedItem as ComboBoxItem)?.Tag as string ?? "transfer";
+        var command = new SupplierPaymentCommand(Guid.NewGuid(), selectedPayable.Id, amount,
+            DateTimeOffset.Now, method, PayablePaymentReferenceInput.Text);
+        await RunInventoryAsync(async (_, token) =>
+        {
+            var service = await GetAccountsPayableAsync();
+            if (service is null) return;
+            var result = await Task.Run(() => service.PayAsync(token, command));
+            if (token != sessionToken) return;
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Pago a proveedor registrado.");
+            if (result.Status == InventoryStatus.Success)
+            {
+                selectedPayable = result.Value;
+                PayablePaymentReferenceInput.Text = "";
+                await RefreshPayablesAsync(service, token);
+            }
+        });
+    }
+
+    private async void PayableReconcile_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || selectedPayable is null) return;
+        await RunInventoryAsync(async (_, token) =>
+        {
+            var service = await GetAccountsPayableAsync();
+            if (service is null) return;
+            var result = await Task.Run(() => service.ReconcileAsync(token, selectedPayable.Id));
+            if (token != sessionToken) return;
+            if (result.Status != InventoryStatus.Success || result.Value is null)
+            { PayableReconciliationText.Text = InventoryMessage(result.Status, "Conciliación consultada."); return; }
+            var r = result.Value;
+            PayableReconciliationText.Text = $"Orden neta {r.OrderNet:C2} · recibido neto {r.ReceivedNet:C2} · factura {r.InvoiceTotal:C2} · variación factura/recibido {r.InvoiceVsReceivedVariance:C2} · orden pendiente de recibir {r.UnreceivedOrderNet:C2}";
         });
     }
 

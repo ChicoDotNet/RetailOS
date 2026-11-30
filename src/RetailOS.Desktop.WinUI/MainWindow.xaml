@@ -201,6 +201,29 @@
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
+         <TextBlock Text="Cuentas por pagar" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <ComboBox x:Name="PayableSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
+         <TextBox x:Name="PayableReferenceInput" Header="Referencia de factura" MaxLength="100"/>
+         <TextBox x:Name="PayableTotalInput" Header="Total neto por pagar (MXN)" InputScope="Number"/>
+         <TextBox x:Name="PayableDueDaysInput" Header="Días de crédito / vencimiento" Text="30" InputScope="Number"/>
+         <CheckBox x:Name="PayableLinkOrderInput" Content="Vincular con la orden de compra seleccionada"/>
+         <Button Content="Registrar cuenta por pagar" Style="{StaticResource AccentButtonStyle}" Click="PayableCreate_Click"/>
+         <ListView x:Name="PayableList" MaxHeight="190" DisplayMemberPath="Label" SelectionChanged="PayableSelection_Changed"/>
+         <TextBlock x:Name="PayableDetails" TextWrapping="Wrap"/>
+         <TextBox x:Name="PayablePaymentAmountInput" Header="Importe del pago (MXN)" InputScope="Number"/>
+         <ComboBox x:Name="PayablePaymentMethodInput" Header="Método" SelectedIndex="0">
+          <ComboBoxItem Content="Transferencia" Tag="transfer"/>
+          <ComboBoxItem Content="Efectivo" Tag="cash"/>
+          <ComboBoxItem Content="Otro" Tag="other"/>
+         </ComboBox>
+         <TextBox x:Name="PayablePaymentReferenceInput" Header="Referencia del pago (opcional)" MaxLength="100"/>
+         <Button Content="Registrar pago" Click="PayablePayment_Click"/>
+         <Button Content="Conciliar orden, recepciones y factura" Click="PayableReconcile_Click"/>
+         <TextBlock x:Name="PayableReconciliationText" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
          <TextBlock Text="Existencias y ajustes" Style="{StaticResource SubtitleTextBlockStyle}"/>
          <TextBox x:Name="StockSkuInput" Header="SKU o código de barras" MaxLength="64"/>
          <Button Content="Consultar existencias y kardex" Click="StockLookup_Click"/>
@@ -218,7 +241,7 @@
          <ListView x:Name="StockLedgerList" MaxHeight="220" DisplayMemberPath="Label"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="Primer almacén: Principal. I14a añade proveedores alternativos e historial de costos; cuentas por pagar, CFDI, múltiples almacenes, costeo PEPS/promedio y caducidades siguen pendientes." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+       <TextBlock Text="Primer almacén: Principal. I14 añade proveedores alternativos, historial de costos y cuentas por pagar netas; CFDI/impuestos, múltiples almacenes, costeo PEPS/promedio y caducidades siguen pendientes." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">
