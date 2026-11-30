@@ -311,6 +311,8 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1, (await checkout.PendingAsync(newToken)).Count);
         var shift = (await shifts.CurrentAsync(newToken)).Value!;
         Assert.AreEqual(CashShiftStatus.Success, (await shifts.CloseAsync(newToken, shift.Id, 235m)).Status);
+        foreach (var movementEvent in await store.GetPendingAsync(s.Installation.Scope))
+            Assert.IsTrue(await store.AcknowledgeAsync(s.Installation.Scope, movementEvent.MovementId));
         Assert.AreEqual(operation.SaleId, (await checkout.FindReceiptAsync(newToken, operation.SaleId))!.SaleId);
     }
 }
