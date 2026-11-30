@@ -25,3 +25,6 @@ Caja utiliza scope existente y conserva turnos, ventas, devoluciones y movimient
 - No QA físico ni promoción main. AGENTS/delivery revisados; habilidad ASBN canónica consultada en turnos anteriores, no revalidada íntegramente aquí.
 ## SCRUMban y balance
 Inicio 11/48 principales, I12 abierta, P5 5/7 validados, I13 sin código específico. Cierre 11/48, 37 por cerrar (I12/I13 abiertas y 35 posteriores). I13 cuatro de seis criterios implementados en código, CI pendiente; 0 principales cerradas. P5 sigue 5/7; PR #33 integrado. Siguiente: verificar CI, servicio local y enrolamiento, pruebas concurrentes; P5f/g, catálogo GTIN y aceptación I12 paralelos. Bloqueos: certificado/hosting/confianza y QA Windows/LAN; no iniciar ventas reales.
+
+## Evidencia de cierre del turno
+PR [#34](https://github.com/ChicoDotNet/RetailOS/pull/34) abierto. Rama inicial: registro/sesión efc3eeb CI 46365784501 success; UI y venta secuencial de dos cajas 5aefbe4 CI 46365878713 success. I13b/c con evidencia CI en rama inicial; I13a registro validado pero replay de migración v1 pendiente de CI, I13d consulta pendiente de CI. 4/6 implementados, 2/6 criterios completos con CI observado en rama inicial (no aceptación); regresión combinada y HEAD final pendientes. No integrar rama inicial; continuar exclusivamente desde PR #34. No servicio LAN ni venta real.
