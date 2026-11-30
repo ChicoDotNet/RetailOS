@@ -5,7 +5,7 @@ using RetailOS.Domain.Sales;
 
 namespace RetailOS.Persistence.Local.Sales;
 
-public sealed class LocalCashShifts(LocalStore store) : ICashShiftRepository
+public sealed class LocalCashShifts(LocalStore store) : ICashShiftRepository, IRegisterOverviewRepository
 {
     private static IQueryable<CashShiftRow> Scoped(LocalDbContext db, BranchScope scope) => db.CashShifts.Where(x =>
         x.TenantId == scope.TenantId && x.BranchId == scope.BranchId && x.DeviceId == scope.DeviceId);
@@ -23,6 +23,15 @@ public sealed class LocalCashShifts(LocalStore store) : ICashShiftRepository
         catch (DbUpdateException) { return Result(CashShiftStatus.Conflict); }
         return Result(CashShiftStatus.Success, row);
     }
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<RegisterCashOverview>> OpenShiftsAsync(BranchScope scope, CancellationToken ct)
+    {
+        await using var db = store.CreateContext();
+        var rows = await db.CashShifts.AsNoTracking().Where(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.ClosedAtUtc == null).ToListAsync(ct);
+        return rows.OrderBy(x => x.DeviceId).Select(x => new RegisterCashOverview(x.DeviceId, Info(x))).ToArray();
+    }
+
     /// <inheritdoc/>
     public async Task<CashShiftResult> OpenAsync(BranchScope scope, Guid actor, Guid id, decimal opening, CancellationToken ct)
     {

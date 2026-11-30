@@ -233,6 +233,10 @@
         <StackPanel x:Name="SessionPanel" Visibility="Collapsed" Spacing="10">
          <TextBlock x:Name="SessionSummary" TextWrapping="Wrap" FontWeight="SemiBold"/>
          <Button x:Name="LogoutButton" Content="Cerrar sesión" Click="Logout_Click"/>
+         <StackPanel x:Name="RegisterOverviewPanel" Visibility="Collapsed" Spacing="8">
+          <Button x:Name="RegisterOverviewButton" Content="Consultar cajas abiertas" Click="RegisterOverview_Click"/>
+          <TextBlock x:Name="RegisterOverviewText" TextWrapping="Wrap"/>
+         </StackPanel>
          <StackPanel x:Name="ManagePanel" Visibility="Collapsed" Spacing="10">
           <TextBlock Text="Administrar usuarios locales" Style="{StaticResource SubtitleTextBlockStyle}"/>
           <TextBox x:Name="NewUsername" Header="Nuevo usuario" MaxLength="64"/>
@@ -243,6 +247,11 @@
           <Button x:Name="CreateUserButton" Content="Crear usuario" Click="CreateUser_Click"/>
           <TextBox x:Name="DisableUsername" Header="Usuario que se desactivará" MaxLength="64"/>
           <Button x:Name="DisableUserButton" Content="Desactivar usuario" Click="DisableUser_Click"/>
+          <TextBlock Text="Cajas de esta sucursal" Style="{StaticResource SubtitleTextBlockStyle}"/>
+          <TextBlock x:Name="RegisterSummary" TextWrapping="Wrap"/>
+          <TextBox x:Name="RegisterCodeInput" Header="Código de caja (ej. CAJA-02)" MaxLength="64"/>
+          <TextBox x:Name="RegisterNameInput" Header="Nombre de caja" MaxLength="100"/>
+          <Button x:Name="CreateRegisterButton" Content="Registrar caja" Click="CreateRegister_Click"/>
          </StackPanel>
         </StackPanel>
        </StackPanel>

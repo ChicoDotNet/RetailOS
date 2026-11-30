@@ -215,4 +215,27 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
         Assert.AreEqual(2, (await store.GetPendingAsync(s.Installation.Scope)).Count);
     }
+
+    /// <summary>Checks that two register sessions share branch stock but not shifts, receipts or sale replay authorization.</summary>
+    [TestMethod]
+    public async Task TwoRegistersShareStockWithoutSharingCashOrReceipts()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        Assert.IsNotNull(await identity.CreateRegisterAsync(s.Token, "CAJA-02", "Segunda"));
+        var second = (await identity.LoginAtRegisterAsync("owner", Password, "CAJA-02")).Session!;
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 100);
+        await shifts.OpenAsync(second.Token, Guid.NewGuid(), 200);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var first = new CheckoutCommand(cart.Id, cart.ListId, cart.Lines, 200m);
+        Assert.AreEqual(CheckoutStatus.Success, (await checkout.CommitAsync(s.Token, first)).Status);
+        Assert.AreEqual(CheckoutStatus.Denied, (await checkout.CommitAsync(second.Token, first)).Status);
+        Assert.AreEqual(CheckoutStatus.Success, (await checkout.CommitAsync(second.Token, first with { SaleId = Guid.NewGuid() })).Status);
+        Assert.AreEqual(.5m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(.5m, (await inv.GetStockAsync(second.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(CheckoutStatus.InsufficientStock, (await checkout.CommitAsync(second.Token, first with { SaleId = Guid.NewGuid() })).Status);
+        Assert.AreEqual(235m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(335m, (await shifts.CurrentAsync(second.Token)).Value!.Expected);
+        Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
+        Assert.AreEqual(1, (await checkout.PendingAsync(second.Token)).Count);
+    }
 }

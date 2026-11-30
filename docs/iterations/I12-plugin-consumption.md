@@ -31,3 +31,6 @@ Inicio 4/7 P5 validados; cierre 5/7 criterios con código y CI observado, dos re
 
 ## Evidencia de cierre
 PR [#33](https://github.com/ChicoDotNet/RetailOS/pull/33), candidato a dev. Transporte HTTPS bf9f5ad: CI 46364713789 success (compilación/regresión; descarga real no probada). CI de pruebas de transporte/staging d94fdaf, candidato firma 1be3212, normalización 6430c86 y último HEAD pendientes al consultar; verificar checks reales. P5f/g siguen parciales. No promover a main ni publicar.
+
+## Cierre posterior
+PR #33 integrado squash 7224958; candidato 341292d CI 46365284950/46365278227 success, pruebas de transporte y preparación 6430c86/1be3212/d94fdaf success. CI integrado dev 46365918771 en curso al consultar. P5f/g siguen parciales; QA/infraestructura no ejecutados. PO aprueba I13 en paralelo.
