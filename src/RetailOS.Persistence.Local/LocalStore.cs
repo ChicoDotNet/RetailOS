@@ -12,6 +12,7 @@ public sealed class LocalStore
     private readonly string path;
     private readonly string connectionString;
 
+    /// <summary>Initializes the local inventory database adapter for the specified file.</summary>
     public LocalStore(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -29,6 +30,7 @@ public sealed class LocalStore
     internal LocalDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(connectionString).Options);
 
+    /// <summary>Applies local database migrations and initializes storage.</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -42,6 +44,7 @@ public sealed class LocalStore
             throw new InvalidOperationException("Local database did not enable WAL.");
     }
 
+    /// <summary>Persists a movement and its outbox event atomically, rejecting conflicting identifiers.</summary>
     public async Task<RecordMovementResult> RecordAsync(BranchScope scope, MovementCommand command, CancellationToken ct = default)
     {
         ValidateScope(scope);
@@ -82,6 +85,7 @@ public sealed class LocalStore
         return RecordMovementResult.Recorded;
     }
 
+    /// <summary>Finds a recorded movement in the supplied branch scope.</summary>
     public async Task<MovementSnapshot?> GetMovementAsync(BranchScope scope, Guid movementId, CancellationToken ct = default)
     {
         ValidateScope(scope);
@@ -92,6 +96,7 @@ public sealed class LocalStore
             new MovementCommand(row.MovementId, row.ProductId, row.Quantity, row.OccurredAtUtc));
     }
 
+    /// <summary>Returns a bounded ordered batch of unacknowledged outbox events.</summary>
     public async Task<IReadOnlyList<PendingEvent>> GetPendingAsync(BranchScope scope, int limit = 100, CancellationToken ct = default)
     {
         ValidateScope(scope);
@@ -103,6 +108,7 @@ public sealed class LocalStore
             .ToListAsync(ct);
     }
 
+    /// <summary>Marks a scoped outbox event acknowledged without deleting its history.</summary>
     public async Task<bool> AcknowledgeAsync(BranchScope scope, Guid eventId, CancellationToken ct = default)
     {
         ValidateScope(scope);

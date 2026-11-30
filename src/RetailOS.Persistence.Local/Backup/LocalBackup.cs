@@ -13,6 +13,7 @@ public static class LocalBackup
     private static readonly string[] Names = ["identity.db", "store.db"];
     private const string ManifestName = "manifest.json";
 
+    /// <summary>Creates a consistent offline backup at a new destination, including a verification manifest.</summary>
     public static BackupManifest CreateOffline(string dataDirectory, string destination)
     {
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
@@ -64,6 +65,7 @@ public static class LocalBackup
         }
     }
 
+    /// <summary>Validates the manifest and file integrity of an existing backup.</summary>
     public static bool Verify(string directory)
     {
         try

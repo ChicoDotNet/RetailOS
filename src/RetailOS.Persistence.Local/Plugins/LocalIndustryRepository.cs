@@ -14,6 +14,7 @@ internal sealed class IndustrySelectionRow
 
 public sealed class LocalIndustryRepository(LocalStore store) : IIndustryRepository
 {
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> ReadAsync(BranchScope scope, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -23,6 +24,7 @@ public sealed class LocalIndustryRepository(LocalStore store) : IIndustryReposit
             ?? throw new InvalidDataException("Invalid module selection."));
     }
 
+    /// <inheritdoc/>
     public async Task SaveAsync(BranchScope scope, IReadOnlyList<string> ids, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();

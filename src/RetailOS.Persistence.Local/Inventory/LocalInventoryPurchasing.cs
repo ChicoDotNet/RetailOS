@@ -19,6 +19,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
 {
     private const string EventKind = "inventory.stock.changed.v1";
 
+    /// <inheritdoc/>
     public async Task<InventoryResult<SupplierInfo>> CreateSupplierAsync(CatalogActor actor, SupplierDraft draft, CancellationToken ct = default)
     {
         Supplier supplier;
@@ -37,6 +38,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return new(InventoryStatus.Success, SupplierInfoOf(row));
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<SupplierInfo>> ListSuppliersAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -44,6 +46,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
             .OrderBy(x => x.NormalizedName).Select(x => new SupplierInfo(x.Id, x.Name, x.TaxId, x.Phone, x.Email, x.Active)).ToListAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<InventoryResult<PurchaseOrderInfo>> CreateOrderAsync(CatalogActor actor, Guid branchId, PurchaseOrderDraft draft, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -88,6 +91,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return new(InventoryStatus.Success, await GetOrderInfoAsync(db, actor.TenantId, branchId, order.Id, ct));
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -99,6 +103,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default)
     {
         ValidateScope(scope, actor);
@@ -168,6 +173,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return new(InventoryStatus.Success, await GetOrderInfoAsync(db, scope.TenantId, scope.BranchId, command.OrderId, ct));
     }
 
+    /// <inheritdoc/>
     public async Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default)
     {
         ValidateScope(scope, actor);
@@ -209,6 +215,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return new(InventoryStatus.Success, await StockInfoAsync(db, scope.TenantId, scope.BranchId, product, ct));
     }
 
+    /// <inheritdoc/>
     public async Task<InventoryResult<StockInfo>> GetStockAsync(Guid tenantId, Guid branchId, Guid productId, CancellationToken ct = default)
     {
         if (tenantId == Guid.Empty || branchId == Guid.Empty || productId == Guid.Empty) return new(InventoryStatus.Invalid, null);
@@ -218,6 +225,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return new(InventoryStatus.Success, await StockInfoAsync(db, tenantId, branchId, product, ct));
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<StockMovementInfo>> GetLedgerAsync(Guid tenantId, Guid branchId, Guid productId, int limit, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();

@@ -22,6 +22,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
     private static bool IsUniqueConflict(DbUpdateException ex) =>
         ex.InnerException is SqliteException { SqliteExtendedErrorCode: 1555 or 2067 };
 
+    /// <inheritdoc/>
     public async Task<CatalogResult<DepartmentInfo>> CreateDepartmentAsync(CatalogActor actor, string name, CancellationToken ct = default)
     {
         var normalized = Fold(name);
@@ -34,6 +35,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
         return new(CatalogStatus.Success, new(row.Id, row.Name));
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<DepartmentInfo>> ListDepartmentsAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -41,6 +43,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
             .OrderBy(x => x.NormalizedName).Select(x => new DepartmentInfo(x.Id, x.Name)).ToListAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<CatalogResult<ProductEntry>> SaveAsync(CatalogActor actor, CatalogProduct product, int expectedVersion, bool active, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -91,6 +94,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
         return new(CatalogStatus.Success, entry);
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ProductEntry>> SearchAsync(Guid tenantId, string query, bool includeInactive, int limit, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();

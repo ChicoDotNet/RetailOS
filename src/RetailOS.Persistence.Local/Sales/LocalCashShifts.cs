@@ -23,6 +23,7 @@ public sealed class LocalCashShifts(LocalStore store) : ICashShiftRepository
         catch (DbUpdateException) { return Result(CashShiftStatus.Conflict); }
         return Result(CashShiftStatus.Success, row);
     }
+    /// <inheritdoc/>
     public async Task<CashShiftResult> OpenAsync(BranchScope scope, Guid actor, Guid id, decimal opening, CancellationToken ct)
     {
         await using var db = store.CreateContext();
@@ -36,12 +37,14 @@ public sealed class LocalCashShifts(LocalStore store) : ICashShiftRepository
         db.CashShifts.Add(row);
         return await SaveAsync(db, tx, row, ct);
     }
+    /// <inheritdoc/>
     public async Task<CashShiftResult> CurrentAsync(BranchScope scope, Guid actor, CancellationToken ct)
     {
         await using var db = store.CreateContext();
         var row = await Scoped(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.ClosedAtUtc == null, ct);
         return row is null ? Result(CashShiftStatus.NotFound) : row.ActorId != actor ? Result(CashShiftStatus.Denied) : Result(CashShiftStatus.Success, row);
     }
+    /// <inheritdoc/>
     public async Task<CashShiftResult> MoveAsync(BranchScope scope, Guid actor, DrawerMovementCommand command, CancellationToken ct)
     {
         await using var db = store.CreateContext();
@@ -63,6 +66,7 @@ public sealed class LocalCashShifts(LocalStore store) : ICashShiftRepository
             Id = command.Id, ShiftId = row.Id, ActorId = actor, Delta = command.Delta, Reason = command.Reason, OccurredAtUtc = DateTimeOffset.UtcNow });
         return await SaveAsync(db, tx, row, ct);
     }
+    /// <inheritdoc/>
     public async Task<CashShiftResult> CloseAsync(BranchScope scope, Guid actor, Guid id, decimal counted, CancellationToken ct)
     {
         await using var db = store.CreateContext();

@@ -8,6 +8,7 @@ namespace RetailOS.Persistence.Local.Pricing;
 
 public sealed class LocalPriceBook(LocalStore store) : IPriceBookRepository
 {
+    /// <inheritdoc/>
     public async Task<PriceBookResult<PriceListInfo>> CreateListAsync(CatalogActor actor, string name, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -19,6 +20,7 @@ public sealed class LocalPriceBook(LocalStore store) : IPriceBookRepository
         return new(PriceBookStatus.Success, new(row.Id, row.Name));
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PriceListInfo>> ListsAsync(Guid tenantId, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -26,6 +28,7 @@ public sealed class LocalPriceBook(LocalStore store) : IPriceBookRepository
             .Select(x => new PriceListInfo(x.Id, x.Name)).ToListAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<PriceBookResult<StoredPrice>> AddRuleAsync(CatalogActor actor, Guid branchId, PriceDraft draft, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
@@ -58,6 +61,7 @@ public sealed class LocalPriceBook(LocalStore store) : IPriceBookRepository
         return new(PriceBookStatus.Success, new(row.ProductId, row.ProductVersion, row.Cost, Rule(row)));
     }
 
+    /// <inheritdoc/>
     public async Task<PriceBookResult<SalePrice>> QuoteAsync(Guid tenantId, Guid branchId, Guid productId, Guid listId, decimal quantity, DateTimeOffset now, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
