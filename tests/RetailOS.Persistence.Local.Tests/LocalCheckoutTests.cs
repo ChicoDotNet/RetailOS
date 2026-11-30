@@ -93,4 +93,53 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1, (await store.GetPendingAsync(s.Installation.Scope)).Count);
         Assert.AreEqual(0, (await checkout.PendingAsync(s.Token)).Count);
     }
+    [TestMethod]
+    public async Task FailureOnLaterLineRollsBackEarlierStockAndEvents()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        var import = new CatalogImportService(identity, new LocalCatalogImport(store));
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(s.Token, new("456", "Queso", "Cremería", "kg", 100, 160))).Status);
+        var catalog = new CatalogService(identity, new LocalCatalogRepository(store));
+        var prices = new PriceBookService(identity, new LocalPriceBook(store));
+        var pos = new PosSession(identity, catalog, prices, s.Token);
+        await pos.OpenAsync(cart.ListId);
+        await pos.AddCodeAsync("123", .75m);
+        var two = (await pos.AddCodeAsync("456", 1m)).Cart!;
+        Assert.AreEqual(2, two.Lines.Count);
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 500);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        Assert.AreEqual(CheckoutStatus.InsufficientStock, (await checkout.CommitAsync(s.Token,
+            new(two.Id, two.ListId, two.Lines, 500))).Status);
+        Assert.AreEqual(2m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(1, (await store.GetPendingAsync(s.Installation.Scope)).Count);
+        Assert.AreEqual(0, (await checkout.PendingAsync(s.Token)).Count);
+    }
+
+    [TestMethod]
+    public async Task NativePosCompletesOnlyConfirmedCartAndPreservesHeldCart()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        var catalog = new CatalogService(identity, new LocalCatalogRepository(store));
+        var prices = new PriceBookService(identity, new LocalPriceBook(store));
+        var pos = new PosSession(identity, catalog, prices, s.Token);
+        await pos.OpenAsync(cart.ListId);
+        var held = (await pos.AddCodeAsync("123", .25m)).Cart!.Id;
+        await pos.HoldAsync();
+        var current = (await pos.AddCodeAsync("123", .75m)).Cart!;
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var rejected = await pos.CheckoutCashAsync(checkout, 200);
+        Assert.AreEqual(CheckoutStatus.NoOpenShift, rejected.Checkout.Status);
+        Assert.AreEqual(current.Id, rejected.Workspace.Cart!.Id);
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 500);
+        var complete = await pos.CheckoutCashAsync(checkout, 200);
+        Assert.AreEqual(CheckoutStatus.Success, complete.Checkout.Status);
+        Assert.AreEqual(0, complete.Workspace.Cart!.Lines.Count);
+        Assert.AreNotEqual(current.Id, complete.Workspace.Cart.Id);
+        Assert.AreEqual(held, complete.Workspace.Cart.Held.Single());
+        Assert.AreEqual(CheckoutStatus.Invalid, (await pos.CheckoutCashAsync(checkout, 200)).Checkout.Status);
+        Assert.AreEqual(held, (await pos.ResumeAsync(held)).Cart!.Id);
+        Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
+    }
 }
