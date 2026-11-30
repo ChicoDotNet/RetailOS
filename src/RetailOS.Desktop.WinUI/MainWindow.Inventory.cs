@@ -54,6 +54,7 @@ public sealed partial class MainWindow
             purchaseDraft.Clear(); pendingPurchaseOrder = null; pendingPurchaseReceipt = null;
             RenderPurchaseDraft();
             ResetPayableWorkspace();
+            ResetSourcingWorkspace();
         }
         inventoryCanManage = session is not null &&
             LocalPermissions.Allows(session.Role, LocalPermission.ManagePurchasing) &&
@@ -87,6 +88,7 @@ public sealed partial class MainWindow
         await Task.Run(() => store.InitializeAsync());
         inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store));
         supplierPayables = new SupplierPayableService(identity, new LocalSupplierPayables(store));
+        sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
         return inventory;
     }
 
@@ -143,6 +145,9 @@ public sealed partial class MainWindow
         }
         var selectedSupplier = (PurchaseSupplierInput.SelectedItem as SupplierInfo)?.Id;
         SupplierList.ItemsSource = suppliers.Value;
+        var sourceSupplier = (SourcingSupplier.SelectedItem as SupplierInfo)?.Id;
+        SourcingSupplier.ItemsSource = suppliers.Value;
+        SourcingSupplier.SelectedItem = suppliers.Value.FirstOrDefault(x => x.Id == sourceSupplier) ?? suppliers.Value.FirstOrDefault();
         PurchaseSupplierInput.ItemsSource = suppliers.Value;
         PurchaseSupplierInput.SelectedItem = suppliers.Value.FirstOrDefault(x => x.Id == selectedSupplier) ?? suppliers.Value.FirstOrDefault();
         var selectedOrder = selectedPurchaseOrder?.Id;
