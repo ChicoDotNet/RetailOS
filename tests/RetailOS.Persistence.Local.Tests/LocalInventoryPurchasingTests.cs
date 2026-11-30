@@ -621,4 +621,44 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(ProcurementRequestStatus.Cancelled, (await p.ListRequestsAsync(owner, draft.ProductId)).Value!.Single().Status);
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
     }
+
+    /// <summary>Returns merchandise against its original receipt without rewriting receipt or stock history, and rejects replay changes.</summary>
+    [TestMethod]
+    public async Task SupplierReturnIsReceiptBoundAndIdempotent()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        var receipt = Guid.NewGuid();
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(receipt, order.Id, [new(order.Lines[0].Id, 1m)], default))).Status);
+        var returns = new SupplierReturnService(identity, new LocalSupplierReturns(store));
+        var command = new SupplierReturnDraft(Guid.NewGuid(), receipt, order.Lines[0].Id, .5m, "Mercancía dañada");
+        var result = await returns.RecordAsync(owner, command);
+        Assert.AreEqual(InventoryStatus.Success, result.Status);
+        Assert.AreEqual(6m, result.Value!.StockQuantity);
+        Assert.AreEqual(120m, result.Value.NetAmount);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await returns.RecordAsync(owner, command)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await returns.RecordAsync(owner, command with { Quantity = .25m })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await returns.RecordAsync(owner, command with { Id = Guid.NewGuid(), Quantity = .75m })).Status);
+        Assert.AreEqual(InventoryStatus.Invalid, (await returns.RecordAsync(owner, command with { Id = Guid.NewGuid(), Quantity = .01m })).Status);
+        Assert.AreEqual(6m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1m, (await service.ListOrdersAsync(owner)).Value!.Single().Lines[0].ReceivedQuantity);
+        Assert.AreEqual(240m, (await service.ListReceiptsAsync(owner, order.Id)).Value!.Single().NetTotal);
+        var ledger = (await service.GetLedgerAsync(owner, product.Product.Id)).Value!;
+        Assert.AreEqual(-6m, ledger.Single(x => x.Kind == InventoryMovementKind.PurchaseReturn).QuantityDelta);
+        Assert.AreEqual(2, (await store.GetPendingAsync(scope)).Count);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await returns.RecordAsync(cashier.Token, command)).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await returns.ListAsync(cashier.Token, receipt)).Status);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        Assert.AreEqual(command.Id, (await new SupplierReturnService(identity, new LocalSupplierReturns(reopened))
+            .ListAsync(owner, receipt)).Value!.Single().Id);
+        Assert.AreEqual(InventoryStatus.Success, (await service.AdjustAsync(owner, new(Guid.NewGuid(), product.Product.Id,
+            product.Version, InventoryMovementKind.AdjustmentOut, 6m, null, "Synthetic consumption", default))).Status);
+        Assert.AreEqual(InventoryStatus.InsufficientStock, (await returns.RecordAsync(owner, command with { Id = Guid.NewGuid(), Quantity = .5m })).Status);
+        Assert.AreEqual(1, (await returns.ListAsync(owner, receipt)).Value!.Count);
+    }
 }
