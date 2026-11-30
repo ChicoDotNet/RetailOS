@@ -22,14 +22,28 @@ try
         Console.WriteLine($"Built {MexicanIndustryCatalog.Modules.Count} signed packages. Empty catalogs are descriptors only.");
         return 0;
     }
+    if (args is ["install-all", var publicPem, var coreText, var packageDirectory, var targetCache])
+    {
+        var store = new LocalIndustryPackageStore(targetCache, File.ReadAllText(publicPem), Version.Parse(coreText));
+        foreach (var module in MexicanIndustryCatalog.Modules)
+        {
+            var file = Path.Combine(packageDirectory, module.Id + ".retailplugin");
+            var bytes = ReadPackage(file);
+            // Authenticate identity before writing; a swapped file must not install under a different module.
+            using var key = RSA.Create();
+            key.ImportFromPem(File.ReadAllText(publicPem));
+            if (IndustryPackageCodec.Verify(bytes, key, Version.Parse(coreText)).ModuleId != module.Id)
+                throw new InvalidDataException("Package file/module mismatch.");
+            var result = store.Install(bytes);
+            if (result is not (IndustryPackageInstallStatus.Installed or IndustryPackageInstallStatus.AlreadyInstalled))
+                throw new InvalidDataException("Package version conflict.");
+        }
+        Console.WriteLine("All 70 packages verified and installed individually.");
+        return 0;
+    }
     if (args is ["install", var publicKeyFile, var core, var packageFile, var cache])
     {
-        using var stream = File.OpenRead(packageFile);
-        if (stream.Length <= 0 || stream.Length > IndustryPackageCodec.MaxEnvelopeBytes)
-            throw new InvalidDataException("Invalid package size.");
-        var bytes = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(bytes);
-        if (stream.ReadByte() != -1) throw new InvalidDataException("Package changed during read.");
+        var bytes = ReadPackage(packageFile);
         var store = new LocalIndustryPackageStore(cache, File.ReadAllText(publicKeyFile), Version.Parse(core));
         var result = store.Install(bytes);
         Console.WriteLine(result);
@@ -43,11 +57,22 @@ try
         Console.WriteLine($"{manifest.ModuleId} {manifest.Version}: {manifest.Products.Count} templates.");
         return 0;
     }
-    Console.Error.WriteLine("Usage: build <private-key.pem> <version> <min-core> <new-output-dir> | install <public-key.pem> <core> <package> <cache-dir> | inspect <public-key.pem> <core> <module> <cache-dir>");
+    Console.Error.WriteLine("Usage: build <private-key.pem> <version> <min-core> <new-output-dir> | install <public-key.pem> <core> <package> <cache-dir> | install-all <public-key.pem> <core> <package-dir> <cache-dir> | inspect <public-key.pem> <core> <module> <cache-dir>");
     return 2;
 }
 catch (Exception ex) when (ex is IOException or ArgumentException or CryptographicException or UnauthorizedAccessException or FormatException or OverflowException)
 {
     Console.Error.WriteLine($"Package operation failed ({ex.GetType().Name}). Check trusted key, version, permissions and package data.");
     return 1;
+}
+
+static byte[] ReadPackage(string file)
+{
+    using var stream = File.OpenRead(file);
+    if (stream.Length <= 0 || stream.Length > IndustryPackageCodec.MaxEnvelopeBytes)
+        throw new InvalidDataException("Invalid package size.");
+    var bytes = new byte[checked((int)stream.Length)];
+    stream.ReadExactly(bytes);
+    if (stream.ReadByte() != -1) throw new InvalidDataException("Package changed during read.");
+    return bytes;
 }
