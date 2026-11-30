@@ -572,6 +572,14 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(0, (await procurement.CompareRepliesAsync(owner, request.Id, today.AddDays(11))).Value!.Count);
         await procurement.TransitionAsync(owner, request.Id, ProcurementRequestStatus.Closed, "Revisada");
         Assert.AreEqual(InventoryStatus.Conflict, (await procurement.AttachOfferAsync(owner, request.Id, unlinked.Id)).Status);
+        var archived = (await procurement.ListRepliesAsync(owner, request.Id)).Value!;
+        Assert.AreEqual(2, archived.Count);
+        Assert.IsNotNull(archived.Single(x => x.Offer.Id == bQuote.Id).Offer.WithdrawnAtUtc);
+        Assert.IsTrue(archived.All(x => x.RecordedBy != Guid.Empty));
+        Assert.AreEqual(InventoryStatus.Conflict, (await procurement.CompareRepliesAsync(owner, request.Id, today)).Status);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        Assert.AreEqual(2, (await new ProcurementService(identity, new LocalProcurement(reopened)).ListRepliesAsync(owner, request.Id)).Value!.Count);
         Assert.AreEqual(0, (await service.ListOrdersAsync(owner)).Value!.Count);
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
     }
