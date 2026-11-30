@@ -8,6 +8,7 @@ using RetailOS.Persistence.Local;
 using RetailOS.Persistence.Local.Catalog;
 using RetailOS.Persistence.Local.Identity;
 using RetailOS.Persistence.Local.Pricing;
+using RetailOS.Persistence.Local.Sales;
 
 namespace RetailOS.Desktop.WinForms;
 
@@ -42,6 +43,7 @@ internal sealed class PosPanel : UserControl
     private CatalogService? catalog;
     private PriceBookService? prices;
     private PosSession? pos;
+    private CashShiftService? shifts;
     private string? token;
     private CartSnapshot? snapshot;
     private bool busy;
@@ -76,7 +78,7 @@ internal sealed class PosPanel : UserControl
         body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         body.Controls.Add(Flow(new Label { Text = "Lista", AutoSize = true, Margin = new Padding(3, 9, 3, 3) }, lists,
-            ActionButton("Abrir lista", OpenListAsync), search, quantity,
+            ActionButton("Abrir lista", OpenListAsync), ActionButton("Turno de caja", ShowShiftAsync), search, quantity,
             ActionButton("Buscar", SearchAsync), ActionButton("Agregar", AddInputAsync)), 0, 0);
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
@@ -200,6 +202,7 @@ internal sealed class PosPanel : UserControl
                 catalog = new CatalogService(identity, new LocalCatalogRepository(store));
                 prices = new PriceBookService(identity, new LocalPriceBook(store));
                 pos = new PosSession(identity, catalog, prices, session.Token);
+                shifts = new CashShiftService(identity, new LocalCashShifts(store));
                 var available = await Task.Run(() => prices.ListsAsync(session.Token));
                 if (available.Status != PriceBookStatus.Success)
                 {
@@ -227,12 +230,26 @@ internal sealed class PosPanel : UserControl
     public void EndSession()
     {
         identity?.Logout(token);
-        token = null; pos = null; snapshot = null; prices = null; catalog = null;
+        token = null; pos = null; shifts = null; snapshot = null; prices = null; catalog = null;
         if (IsDisposed) return;
         lines.Rows.Clear(); matches.DataSource = null; lists.DataSource = null; held.DataSource = null;
         total.Text = "$0.00"; approval.Text = "Sin sesión"; sessionLabel.Text = "Sin sesión";
         search.Clear(); quantity.Text = "1"; discount.Text = "0"; password.Clear();
         workspace.Enabled = false; login.Enabled = !busy; logout.Enabled = false;
+    }
+
+    private Task ShowShiftAsync()
+    {
+        if (busy || shifts is null || token is null) return Task.CompletedTask;
+        var service = shifts;
+        var currentToken = token;
+        return RunAsync(() =>
+        {
+            using var dialog = new CashShiftDialog(service, currentToken);
+            dialog.ShowDialog(this);
+            status.Text = "Turno de caja local. Los carritos todavía no registran ventas.";
+            return Task.CompletedTask;
+        });
     }
 
     private Task OpenListAsync()
