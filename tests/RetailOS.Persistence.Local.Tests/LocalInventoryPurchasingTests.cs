@@ -258,4 +258,35 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(InventoryStatus.Denied, (await accounting.ListAsync(cashier.Token)).Status);
         Assert.AreEqual(InventoryStatus.Denied, (await accounting.PayAsync(cashier.Token, pay)).Status);
     }
+
+    /// <summary>Receives multiple products atomically, rejecting an excessive line without writing the other line.</summary>
+    [TestMethod]
+    public async Task MultiLineReceiptIsAtomicAndKeepsFrozenUnits()
+    {
+        var (_, catalog, service, store, owner, scope, first) = await Setup();
+        var p = first.Product;
+        var second = (await catalog.SaveAsync(owner, new(null, 0, "0002", "Yogur", p.DepartmentId,
+            ProductKind.Stocked, p.StockUnit, p.PurchaseUnit, p.SaleUnit, []))).Value!;
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var draft = new PurchaseOrderDraft(supplier.Id,
+            [new(first.Product.Id, first.Version, 2m, 240m), new(second.Product.Id, second.Version, 1m, 120m)], Guid.NewGuid());
+        var order = (await service.CreateOrderAsync(owner, draft)).Value!;
+        Assert.AreEqual(2, order.Lines.Count);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.CreateOrderAsync(owner, draft with
+        { Lines = draft.Lines.Reverse().ToArray() })).Status);
+        var a = order.Lines.Single(x => x.ProductId == first.Product.Id);
+        var b = order.Lines.Single(x => x.ProductId == second.Product.Id);
+        var bad = new ReceiptCommand(Guid.NewGuid(), order.Id, [new(a.Id, 1m), new(b.Id, 2m)], default);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.ReceiveAsync(owner, bad)).Status);
+        Assert.AreEqual(0m, (await service.GetStockAsync(owner, first.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(0m, (await service.GetStockAsync(owner, second.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+        var good = new ReceiptCommand(Guid.NewGuid(), order.Id, [new(a.Id, 2m), new(b.Id, 1m)], default);
+        Assert.AreEqual(PurchaseOrderStatus.Received, (await service.ReceiveAsync(owner, good)).Value!.Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.ReceiveAsync(owner, good)).Status);
+        Assert.AreEqual(24m, (await service.GetStockAsync(owner, first.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, second.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(600m, (await service.ListReceiptsAsync(owner, order.Id)).Value!.Single().NetTotal);
+        Assert.AreEqual(2, (await store.GetPendingAsync(scope)).Count);
+    }
 }
