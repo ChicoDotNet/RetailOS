@@ -50,9 +50,9 @@ public sealed partial class MainWindow
         if (PurchaseReceiptList.SelectedItem is not ReceiptDisplay row)
         { PurchaseReceiptDetails.Text = ""; PayableReceiptSelection.Text = "Selecciona una recepción de la orden anterior."; return; }
         var receipt = row.Receipt;
-        SupplierReturnLine.ItemsSource = receipt.Lines.Select(x => new ReturnLineDisplay(x)).ToArray();
-        SupplierReturnLine.SelectedIndex = receipt.Lines.Count > 0 ? 0 : -1;
         var names = selectedPurchaseOrder?.Lines.ToDictionary(x => x.Id, x => x.Sku + " · " + x.ProductName);
+        SupplierReturnLine.ItemsSource = receipt.Lines.Select(x => new ReturnLineDisplay(x, names?.GetValueOrDefault(x.OrderLineId) ?? x.ProductId.ToString("D"))).ToArray();
+        SupplierReturnLine.SelectedIndex = receipt.Lines.Count > 0 ? 0 : -1;
         PurchaseReceiptDetails.Text = string.Join("\n", receipt.Lines.Select(x =>
             $"{names?.GetValueOrDefault(x.OrderLineId) ?? x.ProductId.ToString("D")} · {x.PurchaseQuantity:G29} {x.PurchaseUnit} · neto {x.NetTotal.ToString("C2", culture)}"));
         PayableReceiptSelection.Text = $"Recepción {receipt.Id:D} · neto recibido {receipt.NetTotal.ToString("C2", culture)}";

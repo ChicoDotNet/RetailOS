@@ -10,9 +10,9 @@ public sealed partial class MainWindow
     private SupplierReturnDraft? pendingSupplierReturn;
     private SupplierCreditDraft? pendingSupplierCredit;
 
-    private sealed record ReturnLineDisplay(PurchaseReceiptLineInfo Line)
+    private sealed record ReturnLineDisplay(PurchaseReceiptLineInfo Line, string ProductLabel)
     {
-        public string Label => $"{Line.ProductId:D} · recibido {Line.PurchaseQuantity:G29} {Line.PurchaseUnit}";
+        public string Label => $"{ProductLabel} · recibido {Line.PurchaseQuantity:G29} {Line.PurchaseUnit}";
     }
     private sealed record ReturnDisplay(SupplierReturnInfo Return)
     {
