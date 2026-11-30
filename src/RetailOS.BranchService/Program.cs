@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
@@ -160,7 +161,7 @@ static bool TerminalHeaders(HttpRequest request, out Guid terminalId, out string
 static async Task<AuthenticatedSession?> Authorized(HttpRequest request, BranchAccessService access, LocalPermission permission, CancellationToken ct)
 {
     if (!TerminalHeaders(request, out var terminalId, out var secret)) return null;
-    var authorization = request.Headers.Authorization.FirstOrDefault();
+    var authorization = request.Headers["Authorization"].FirstOrDefault();
     if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.Ordinal)) return null;
     return await access.AuthorizeAsync(terminalId, secret, authorization[7..], permission, ct);
 }

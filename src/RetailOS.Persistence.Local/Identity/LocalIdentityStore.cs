@@ -98,12 +98,14 @@ public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters, ILocal
             await ExecuteAsync(c, tx, """
                 CREATE TABLE TerminalPairings (
                     CodeHash BLOB PRIMARY KEY, RegisterId TEXT NOT NULL, TerminalName TEXT NOT NULL,
-                    ExpiresAt INTEGER NOT NULL, CreatedBy TEXT NOT NULL
+                    ExpiresAt INTEGER NOT NULL, CreatedBy TEXT NOT NULL,
+                    FOREIGN KEY(RegisterId) REFERENCES LocalRegisters(RegisterId) ON DELETE RESTRICT
                 );
                 CREATE TABLE LocalTerminals (
                     TerminalId TEXT PRIMARY KEY, RegisterId TEXT NOT NULL, Name TEXT NOT NULL,
                     SecretHash BLOB NOT NULL, Enabled INTEGER NOT NULL CHECK(Enabled IN (0,1)),
-                    CreatedAt INTEGER NOT NULL
+                    CreatedAt INTEGER NOT NULL,
+                    FOREIGN KEY(RegisterId) REFERENCES LocalRegisters(RegisterId) ON DELETE RESTRICT
                 );
                 CREATE INDEX IX_LocalTerminals_Register ON LocalTerminals(RegisterId);
                 PRAGMA user_version=3;
