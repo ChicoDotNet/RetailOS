@@ -43,6 +43,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         finally { gate.Release(); }
     }
 
+    /// <summary>Starts a POS session using the selected price list.</summary>
     public Task<PosResult> OpenAsync(Guid listId, CancellationToken ct = default) => ExecuteAsync(async () =>
     {
         if (workspace?.Current.PriceListId == listId) return PosStatus.Success;
@@ -54,9 +55,11 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         return PosStatus.Success;
     }, ct);
 
+    /// <summary>Returns the current cart and suspended-cart state.</summary>
     public Task<PosResult> ReadAsync(CancellationToken ct = default) => ExecuteAsync(() =>
         Task.FromResult(workspace is null ? PosStatus.Invalid : PosStatus.Success), ct, readOnly: true);
 
+    /// <summary>Attempts cash checkout of the current cart and returns its outcome.</summary>
     public async Task<PosCheckoutResult> CheckoutCashAsync(CheckoutService service, decimal cashReceived, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -85,6 +88,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         finally { gate.Release(); }
     }
 
+    /// <summary>Finds the product by code and adds the requested quantity at the applicable price.</summary>
     public Task<PosResult> AddCodeAsync(string code, decimal quantity, CancellationToken ct = default) => ExecuteAsync(async () =>
     {
         if (workspace is null || quantity <= 0) return PosStatus.Invalid;
@@ -96,6 +100,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         return await QuoteAsync(product, (existing?.Quote.Quantity ?? 0m) + quantity, ct);
     }, ct);
 
+    /// <summary>Changes the quantity of a cart line and refreshes its price.</summary>
     public Task<PosResult> SetQuantityAsync(Guid lineId, decimal quantity, CancellationToken ct = default) => ExecuteAsync(async () =>
     {
         if (workspace is null || quantity <= 0) return PosStatus.Invalid;
@@ -132,6 +137,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         return PosStatus.Success;
     }
 
+    /// <summary>Applies a discount to the specified cart line.</summary>
     public Task<PosResult> DiscountAsync(Guid lineId, decimal discount, CancellationToken ct = default) => ExecuteAsync(() =>
     {
         if (workspace is null) return Task.FromResult(PosStatus.Invalid);
@@ -139,9 +145,11 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         return Task.FromResult(PosStatus.Success);
     }, ct);
 
+    /// <summary>Removes the specified cart line.</summary>
     public Task<PosResult> RemoveAsync(Guid lineId, CancellationToken ct = default) => ExecuteAsync(() =>
         Task.FromResult(workspace?.Current.Remove(lineId) == true ? PosStatus.Success : PosStatus.NotFound), ct);
 
+    /// <summary>Suspends the current cart for later retrieval.</summary>
     public Task<PosResult> HoldAsync(CancellationToken ct = default) => ExecuteAsync(() =>
     {
         if (workspace is null) return Task.FromResult(PosStatus.Invalid);
@@ -149,6 +157,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         return Task.FromResult(PosStatus.Success);
     }, ct);
 
+    /// <summary>Restores the selected suspended cart.</summary>
     public Task<PosResult> ResumeAsync(Guid id, CancellationToken ct = default) => ExecuteAsync(() =>
     {
         if (workspace is null) return Task.FromResult(PosStatus.Invalid);

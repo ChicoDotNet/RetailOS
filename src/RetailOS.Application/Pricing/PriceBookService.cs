@@ -9,6 +9,7 @@ public sealed class PriceBookService(ILocalIdentity identity, IPriceBookReposito
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private static CatalogActor Actor(AuthenticatedSession session) => new(session.Installation.Scope.TenantId, session.UserId);
 
+    /// <summary>Creates a named price list in the authorized tenant.</summary>
     public async Task<PriceBookResult<PriceListInfo>> CreateListAsync(string token, string name, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);
@@ -17,6 +18,7 @@ public sealed class PriceBookService(ILocalIdentity identity, IPriceBookReposito
         return await repository.CreateListAsync(Actor(session), name.Trim(), ct);
     }
 
+    /// <summary>Lists available price lists for the tenant.</summary>
     public async Task<PriceBookResult<IReadOnlyList<PriceListInfo>>> ListsAsync(string token, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ReadCatalog, ct);
@@ -24,6 +26,7 @@ public sealed class PriceBookService(ILocalIdentity identity, IPriceBookReposito
             : new(PriceBookStatus.Success, await repository.ListsAsync(session.Installation.Scope.TenantId, ct));
     }
 
+    /// <summary>Adds a price rule with its applicable scope and product version.</summary>
     public async Task<PriceBookResult<StoredPrice>> AddRuleAsync(string token, PriceDraft draft, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);
@@ -36,6 +39,7 @@ public sealed class PriceBookService(ILocalIdentity identity, IPriceBookReposito
         return await repository.AddRuleAsync(Actor(session), session.Installation.Scope.BranchId, draft, ct);
     }
 
+    /// <summary>Calculates a quantity-specific price using applicable rules and validity dates.</summary>
     public async Task<PriceBookResult<SalePrice>> QuoteAsync(string token, Guid productId, Guid listId, decimal quantity, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ReadCatalog, ct);

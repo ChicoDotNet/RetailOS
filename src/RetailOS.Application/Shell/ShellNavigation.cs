@@ -7,6 +7,7 @@ public sealed class ShellNavigation
 {
     public ShellPage Current { get; private set; } = ShellPage.Home;
 
+    /// <summary>Attempts to change to a supported shell route.</summary>
     public bool TryNavigate(string? route)
     {
         ShellPage? next = route switch
