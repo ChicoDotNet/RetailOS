@@ -10,12 +10,79 @@ namespace RetailOS.Desktop.WinUI;
 
 public sealed partial class MainWindow
 {
+    private static LocalIndustryPackageStore? GetPackageStore()
+    {
+        // Trust is provisioned with the application, never imported from a downloaded package.
+        var keyPath = Path.Combine(AppContext.BaseDirectory, "publisher-public.spki");
+        if (!File.Exists(keyPath)) return null;
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Plugins");
+        var assemblyVersion = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 1, 0);
+        var coreVersion = new Version(assemblyVersion.Major, assemblyVersion.Minor, Math.Max(0, assemblyVersion.Build));
+        return new LocalIndustryPackageStore(root, File.ReadAllText(keyPath), coreVersion);
+    }
+
+    private static IIndustryCatalogSource GetIndustrySource() => GetPackageStore() is { } store
+        ? new InstalledIndustryCatalogSource(store) : new EmbeddedIndustryCatalogSource();
+
+    private async void IndustryInstall_Click(object sender, RoutedEventArgs args)
+    {
+        if (!catalogCanEdit || catalogBusy) return;
+        await RunCatalogAsync(async (_, token) =>
+        {
+            var store = GetPackageStore();
+            if (store is null)
+            {
+                ShowQuickFeedback(InfoBarSeverity.Warning, "La instalación no tiene una clave pública de editor provisionada. Se conserva el catálogo integrado.");
+                return;
+            }
+            var pathInput = new TextBox { Header = "Ruta de archivo .retailplugin local", PlaceholderText = @"C:\Descargas\butchery.retailplugin" };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = ShellRoot.XamlRoot, Title = "Instalar catálogo comercial firmado",
+                Content = pathInput, PrimaryButtonText = "Verificar e instalar", CloseButtonText = "Cancelar",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;
+            var path = pathInput.Text.Trim();
+            try
+            {
+                if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+                    !string.Equals(Path.GetExtension(path), ".retailplugin", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Expected local package.");
+                var result = await Task.Run(async () =>
+                {
+                    using var stream = File.OpenRead(path);
+                    if (stream.Length <= 0 || stream.Length > IndustryPackageCodec.MaxEnvelopeBytes)
+                        throw new InvalidDataException("Invalid package size.");
+                    var bytes = new byte[checked((int)stream.Length)];
+                    stream.ReadExactly(bytes);
+                    if (stream.ReadByte() != -1) throw new InvalidDataException("Package changed during read.");
+                    return await new IndustryPackageInstallation(identity!, store).InstallAsync(token, bytes);
+                });
+                if (token != sessionToken) return;
+                var success = result is IndustryPackageInstallStatus.Installed or IndustryPackageInstallStatus.AlreadyInstalled;
+                ShowQuickFeedback(success ? InfoBarSeverity.Success : InfoBarSeverity.Warning, result switch
+                {
+                    IndustryPackageInstallStatus.Installed => "Catálogo instalado. Configura los giros para utilizarlo; no se modificó el inventario.",
+                    IndustryPackageInstallStatus.AlreadyInstalled => "Esta versión ya está instalada.",
+                    IndustryPackageInstallStatus.DowngradeRejected => "No se permite instalar una versión anterior.",
+                    IndustryPackageInstallStatus.VersionConflict => "La misma versión contiene datos diferentes.",
+                    _ => "Sin autorización."
+                });
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is System.Security.Cryptography.CryptographicException)
+            {
+                if (token == sessionToken) ShowQuickFeedback(InfoBarSeverity.Error, "Paquete rechazado o no accesible. Verifica origen, firma y versión.");
+            }
+        });
+    }
+
     private async Task<IndustryService> OpenIndustryAsync()
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
         var store = new LocalStore(path);
         await Task.Run(() => store.InitializeAsync());
-        return new IndustryService(identity!, new LocalIndustryRepository(store));
+        return new IndustryService(identity!, new LocalIndustryRepository(store), GetIndustrySource());
     }
 
     private async void IndustryConfigure_Click(object sender, RoutedEventArgs args)
@@ -36,7 +103,7 @@ public sealed partial class MainWindow
                 items.Children.Add(new TextBlock { Text = group.Key, Margin = new Thickness(0, 10, 0, 4) });
                 foreach (var module in group)
                 {
-                    var hasTemplates = MexicanIndustryCatalog.SelectProducts([module.Id]).Count > 0;
+                    var hasTemplates = GetIndustrySource().ReadModule(module.Id).Count > 0;
                     var check = new CheckBox { Content = module.Name + (hasTemplates ? "" : " · catálogo pendiente"), IsChecked = selected.Contains(module.Id) };
                     items.Children.Add(check);
                     checks.Add((module.Id, check));
@@ -112,8 +179,8 @@ public sealed partial class MainWindow
             QuickCode.Text = product.Id.ToUpperInvariant();
             QuickCodeIsBarcode.IsChecked = false;
             QuickName.Text = product.Name;
-            QuickDepartment.Text = MexicanIndustryCatalog.SuggestedDepartment(product.Id, state.ModuleIds);
-            QuickUnit.SelectedIndex = product.Unit == "kg" ? 1 : 0;
+            QuickDepartment.Text = state.DepartmentFor(product.Id);
+            QuickUnit.SelectedIndex = product.Unit switch { "kg" => 1, "l" => 2, "m" => 3, _ => 0 };
             QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = "";
             ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo, precio y existencia opcional; aún no se ha creado el producto.");
         });

@@ -4,10 +4,8 @@ using RetailOS.Domain.Plugins;
 
 namespace RetailOS.Persistence.Local.Plugins;
 
-public enum IndustryPackageInstallStatus { Installed, AlreadyInstalled, VersionConflict, DowngradeRejected }
-
 /// <summary>Authenticated local data-only package cache. Does not activate modules or access a commercial database.</summary>
-public sealed class LocalIndustryPackageStore(string directory, string trustedPublicKeyPem, Version coreVersion)
+public sealed class LocalIndustryPackageStore(string directory, string trustedPublicKeyPem, Version coreVersion) : IIndustryPackageInstaller
 {
     private readonly string root = Path.GetFullPath(directory);
 
