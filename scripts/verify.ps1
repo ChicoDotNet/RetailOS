@@ -11,6 +11,7 @@ try {
     . (Join-Path $PSScriptRoot 'coverage.ps1')
     & (Join-Path $PSScriptRoot 'test-coverage.ps1')
     Invoke-DotNet --version
+    Invoke-DotNet run --project tools/RetailOS.Tools.XmlDocs -c Release -- $root
     Invoke-DotNet restore RetailOS.slnx
     Invoke-DotNet build RetailOS.slnx --configuration Release --no-restore
     $testProjects = @(Get-ChildItem (Join-Path $root 'tests') -Recurse -Filter '*.csproj' -File | Sort-Object FullName)
