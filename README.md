@@ -43,3 +43,6 @@ La licencia existente del repositorio se conserva; el modelo comercial es una hi
 El servicio local de sucursal y el POS remoto están integrados en `dev` (PR #35). En caso de resultado incierto por pérdida de conexión, el identificador completo de venta sirve para consultar el comprobante confirmado desde el servidor. [Procedimiento de conciliación y QA LAN](docs/operations/branch-service.md). **No utilizar con ventas reales ni presentar estos comprobantes como CFDI.**
 
 El POS remoto mantiene un journal cifrado de **folios de venta pendientes de conciliación**, de modo que al reiniciar pueda advertir un cobro de resultado desconocido y consultar ese folio contra el servidor. No se trata de una cola offline de ventas ni de un historial fiscal.
+
+### I14 — Compras avanzadas (candidato)
+Órdenes multilínea de hasta 200 productos, cancelación auditada antes de recibir, recepción parcial por partida o completa, consulta de recepciones y costos netos, conciliación manual de factura neta y abonos externos de entrenamiento. [I14: alcance y QA](docs/iterations/I14-purchase-orders.md). No sustituye contabilidad fiscal ni ejecuta pagos.
