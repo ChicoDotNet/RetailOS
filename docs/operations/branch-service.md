@@ -24,7 +24,7 @@ El proceso debe fallar si se intenta HTTP fuera de loopback. No usar `0.0.0.0` s
 1. En el host, propietario crea la caja en WinUI.
 2. Propietario genera código temporal en Configuración > Terminales MultiCaja. TTL 10 min y un uso.
 3. Terminal remota envía el código a `POST /api/v1/pair/redeem`; recibe TerminalId/Secret una sola vez.
-4. El cliente deberá proteger el secreto con DPAPI/Credential Manager; esta UI cliente todavía no está implementada.
+4. WinForms candidato protege el secreto con DPAPI CurrentUser en el perfil Windows; todavía falta que el POS de venta utilice ese cliente remoto.
 5. Login manda credencial de terminal en headers y usuario/contraseña en body. El token de usuario queda ligado a la caja del terminal.
 6. Propietario puede revocar la terminal; requests posteriores fallan aun con token de usuario anterior.
 
@@ -60,3 +60,6 @@ El staging produce un servidor win-x64 self-contained e inventario SHA-256; rech
 
 ## QA LAN pendiente
 Dos equipos Windows en la misma LAN, certificado confiable por ambos, firewall acotado, pairing y revocación, dos usuarios/cajas, ventas concurrentes sintéticas, corte independiente, caída antes/durante/después de checkout, reinicio servidor, expiración/relogin, backup consistente y operación sin Internet. Registrar SHA, versión Windows, red y resultados. No realizar ventas reales.
+
+## Vinculación desde WinForms candidato
+Abre Herramientas de escritorio > Sucursal · Conexión, indica la URL del Branch Service y el código temporal. Para otra computadora de la LAN la URL debe ser HTTPS y el certificado debe ser confiable para Windows. El vínculo se cifra para el usuario actual. “Olvidar vínculo local” no revoca la terminal en servidor; revócala también desde Configuración del host.
