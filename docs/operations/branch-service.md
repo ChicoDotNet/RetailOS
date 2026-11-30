@@ -64,3 +64,7 @@ Dos equipos Windows en la misma LAN, certificado confiable por ambos, firewall a
 
 ## Vinculación desde WinForms candidato
 Abre Herramientas de escritorio > Sucursal · Conexión, indica la URL del Branch Service y el código temporal. Para otra computadora de la LAN la URL debe ser HTTPS y el certificado debe ser confiable para Windows. El vínculo se cifra para el usuario actual. “Olvidar vínculo local” no revoca la terminal en servidor; revócala también desde Configuración del host.
+
+## POS remoto candidato
+Después de vincular la terminal en Sucursal · Conexión, abre Punto de venta · Demo y selecciona Modo = Sucursal. La caja no se selecciona manualmente: proviene de la terminal enrolada. El POS autentica usuario/contraseña contra el Branch Service, consulta listas/catálogo/precios, administra su turno y registra cobros por HTTP. El carrito y carritos suspendidos permanecen en memoria del cliente; un cierre del cliente los descarta como en modo local. Historial remoto es consulta; devoluciones remotas aún no están habilitadas.
+Ante una respuesta de cobro desconocida no cambies el efectivo ni reconstruyas el carrito: RetailOS conserva el mismo SaleId para reintento idempotente. Ante pérdida prolongada de servicio el POS exige relogin; no hay cola de ventas offline remotas en I13.

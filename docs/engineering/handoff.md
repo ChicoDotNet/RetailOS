@@ -11,7 +11,7 @@ Actualización: 29/30 noviembre 2026 (México/UTC). Este archivo es una bitácor
 ## Estado comprobado
 - RetailOS .NET 11, WinUI + WinForms, SQLite offline-first. PR #34 final 7567abd CI 46366334949/46366328737 success; integrado dev b30bb59. I13a–d validados por CI, QA físico pendiente.
 - Rama activa features/i13-branch-service desde b30bb59. Schema identidad v3: pairing y terminales; BranchAccessService liga terminal+usuario a caja; RetailOS.BranchService API LAN interna; WinUI genera/revoca pairing; smoke/staging y prueba concurrente agregados. HEAD actual consultar remoto/PR; CI en curso al redactar.
-- Branch Service: HTTP solo loopback por defecto; LAN exige opt-in + HTTPS. No configura cert/firewall/servicio. BranchServiceClient tipado y pairing WinForms con DPAPI candidato; POS de venta aún no selecciona backend HTTP. Nunca compartir SQLite por red. API sigue entrenamiento.
+- Branch Service: HTTP solo loopback por defecto; LAN exige opt-in + HTTPS. No configura cert/firewall/servicio. BranchServiceClient + DPAPI y selector POS Local/Sucursal implementados; PosSession usa backend común SQLite/HTTP. Devoluciones remotas fuera de I13; CI final del HEAD pendiente. Nunca compartir SQLite por red. API sigue entrenamiento.
 - I12 sigue abierta por P5f/g, catálogo/GTIN y aceptación piloto. I13e validado por CI de cortes 5763bf6/8223068/5803448; I13f parcial: concurrencia también incluida en esos verdes, cliente HTTP/DPAPI pendiente de CI y conexión al POS. XML gate activo. No main ni ventas reales.
 
 ## Medición por turno
@@ -24,7 +24,7 @@ POS local y 70 plugins comerciales gratuitos. Nube opcional monetizada: respaldo
 | Orden | Resultado verificable |
 |---|---|
 | 1 | Revisar CI HEAD I13 branch service; corregir build/concurrencia/smoke y squash a dev. |
-| 2 | I13f: confirmar CI DPAPI/cliente; refactorizar POS a backend común y consumir HTTP sin SQLite, luego reconexión/retry seguro. |
+| 2 | I13f: confirmar CI POS remoto + smoke end-to-end; probar LAN HTTPS real, caída/reconexión y dos equipos. |
 | 3 | QA LAN real con HTTPS/certificado confiable, dos equipos, concurrencia y fallos; Windows Service/firewall controlados. |
 | 4 | En paralelo I12 P5f/g confianza/ClickOnce, P6b GTIN/variantes y aceptación piloto. |
 | 5 | Tras I13, I14 compras avanzadas, I15 valuación, I16 caducidad/FEFO, I17 despiece. Marketplace multicomercio diferido. |
