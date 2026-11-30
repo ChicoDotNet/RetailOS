@@ -95,7 +95,7 @@ public sealed class LocalRegisterTests
         {
             await db.OpenAsync();
             await using var cmd = db.CreateCommand();
-            cmd.CommandText = "DROP TABLE LocalRegisters; PRAGMA user_version=1;";
+            cmd.CommandText = "DROP TABLE TerminalPairings; DROP TABLE LocalTerminals; DROP TABLE LocalRegisters; PRAGMA user_version=1;";
             await cmd.ExecuteNonQueryAsync();
         }
         var reopened = new LocalIdentityStore(path);
