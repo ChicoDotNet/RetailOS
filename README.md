@@ -41,3 +41,5 @@ La licencia existente del repositorio se conserva; el modelo comercial es una hi
 
 ### I13 — Conciliación de cobros de entrenamiento
 El servicio local de sucursal y el POS remoto están integrados en `dev` (PR #35). En caso de resultado incierto por pérdida de conexión, el identificador completo de venta sirve para consultar el comprobante confirmado desde el servidor. [Procedimiento de conciliación y QA LAN](docs/operations/branch-service.md). **No utilizar con ventas reales ni presentar estos comprobantes como CFDI.**
+
+El POS remoto mantiene un journal cifrado de **folios de venta pendientes de conciliación**, de modo que al reiniciar pueda advertir un cobro de resultado desconocido y consultar ese folio contra el servidor. No se trata de una cola offline de ventas ni de un historial fiscal.
