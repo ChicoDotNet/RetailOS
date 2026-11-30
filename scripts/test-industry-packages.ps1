@@ -15,6 +15,9 @@ try {
         & dotnet run --project $project -c Release --no-build -- @args
         if ($LASTEXITCODE -ne 0) { throw "Package tool failed ($LASTEXITCODE)." }
     }
+    $normalized = Join-Path $temp 'publisher-public.spki'
+    Invoke-PackageTool normalize-public-key $public $normalized
+    $public = $normalized
     Invoke-PackageTool build $private 1.0.0 0.1.0 $packages
     $files = @(Get-ChildItem $packages -Filter '*.retailplugin' -File)
     if ($files.Count -ne 70) { throw "Expected 70 packages; got $($files.Count)." }

@@ -119,3 +119,6 @@ PR #30 integrado, 201 plantillas y apertura rápida validadas. Candidato siguien
 
 ### Seguimiento I12.P5
 P4b/c: CI de corrección 3fa7779 verde; PR #32 pendiente de integración. P5a contrato autenticado, P5b almacenamiento versionado, P5c herramienta de publicación/instalación local, P5d staging híbrido Windows y gate CI en código. Restan P5e consumo de catálogos descargados por el POS y activación autorizada, P5f distribución HTTPS y política de recuperación/rotación de confianza, P5g ClickOnce firmado y validado instalación/actualización. 11/48 iteraciones principales recorridas, I12 abierta, 36 posteriores; subincrementos P no se suman al numerador.
+
+### Seguimiento I12.P5e–g
+PR #32 integrado a dev 06c4ba4, CI 46364272795 success; P5a–d validados. P5e fuente integrada, autorización e importación coherente: CI 46364609097 success. P5f transporte HTTPS, identidad y configuración pública en código, falta canal real y rotación/revocación/recuperación. P5g script candidato dotnet-mage con launcher y firma por certificado local, no ejecutado con certificado ni validación de instalación. I12 permanece abierta; 11/48 recorridas, 37 por cerrar. Priorizar pruebas reales del instalador, continuidad de confianza, catálogo P6b y luego MultiCaja.

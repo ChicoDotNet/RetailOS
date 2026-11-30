@@ -58,4 +58,49 @@ public sealed class LocalIndustryTests
         Assert.AreEqual(CatalogStatus.Denied, (await service.SaveAsync(cashier, ["dairy"])).Status);
         Assert.AreEqual(CatalogStatus.Denied, (await service.ReadAsync("invalid")).Status);
     }
+
+    /// <summary>Verifies authorized package installation, branch activation, import and preservation of existing commercial products across a package update.</summary>
+    [TestMethod]
+    public async Task SignedCatalogIsConsumedWithoutMutatingCommercialProducts()
+    {
+        var (identity, _, owner) = await Open("first");
+        await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!.Token;
+        using var signer = System.Security.Cryptography.RSA.Create(2048);
+        var packages = new LocalIndustryPackageStore(Path.Combine(folder, "plugins"), signer.ExportSubjectPublicKeyInfoPem(), new Version(1, 0, 0));
+        var installer = new IndustryPackageInstallation(identity, packages);
+        var bytes = IndustryPackageCodec.Sign(new(1, "butchery", "1.0.0", "1.0.0",
+            [new("mx.generic.synthetic-cut", "Corte sintético", "kg"), new("mx.generic.synthetic-cut-two", "Otro corte", "kg")]), signer);
+        Assert.AreEqual(IndustryPackageInstallStatus.Denied, await installer.InstallAsync(cashier, bytes));
+        Assert.IsNull(packages.Read("butchery"));
+        Assert.AreEqual(IndustryPackageInstallStatus.Installed, await installer.InstallAsync(owner, bytes));
+        var store = new LocalStore(Path.Combine(folder, "store.db"));
+        var repo = new LocalIndustryRepository(store);
+        var source = new InstalledIndustryCatalogSource(packages);
+        var service = new IndustryService(identity, repo, source);
+        var import = new CatalogImportService(identity, new RetailOS.Persistence.Local.Catalog.LocalCatalogImport(store), source, repo);
+        var catalog = new CatalogService(identity, new RetailOS.Persistence.Local.Catalog.LocalCatalogRepository(store));
+        var draft = new QuickProductDraft("CUT-1", "Mi corte", "Carnicería", "kg", 10, 20, false, 2, MasterTemplateId: "mx.generic.synthetic-cut");
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(owner, draft)).Status);
+        var selected = (await service.SaveAsync(owner, ["butchery"])).Value!;
+        Assert.AreEqual(2, selected.Products.Count);
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(owner, draft)).Status);
+        var prices = new RetailOS.Application.Pricing.PriceBookService(identity, new RetailOS.Persistence.Local.Pricing.LocalPriceBook(store));
+        var list = (await prices.ListsAsync(owner)).Value!.Single();
+        const string csv = "sku,nombre,departamento,unidad,codigo,costo,precio,plantilla,existencia,mayoreo,cantidad_mayoreo\n" +
+            "CUT-2,Otro corte,Carnicería,kg,,11,22,mx.generic.synthetic-cut-two,3,,";
+        Assert.IsTrue((await import.PreviewAsync(owner, csv)).IsValid);
+        Assert.AreEqual(CatalogStatus.Success, (await import.ImportNewAsync(owner, list.Id, csv, .3m)).Status);
+        var update = IndustryPackageCodec.Sign(new(1, "butchery", "1.1.0", "1.0.0", []), signer);
+        Assert.AreEqual(IndustryPackageInstallStatus.Installed, await installer.InstallAsync(owner, update));
+        Assert.AreEqual(0, (await service.ReadAsync(owner)).Value!.Products.Count);
+        Assert.IsFalse((await import.PreviewAsync(owner, csv)).IsValid);
+        Assert.AreEqual(2, (await catalog.SearchAsync(owner, "")).Value!.Count);
+        var item = (await catalog.SearchAsync(owner, "CUT-1")).Value!.Single();
+        Assert.AreEqual("Mi corte", item.Product.Name);
+        Assert.AreEqual("mx.generic.synthetic-cut", item.MasterTemplateId);
+        Assert.AreEqual(20m, (await prices.QuoteAsync(owner, item.Product.Id, list.Id, 1)).Value!.UnitPrice);
+        var inventory = new RetailOS.Application.Inventory.InventoryPurchasingService(identity, new RetailOS.Persistence.Local.Inventory.LocalInventoryPurchasing(store));
+        Assert.AreEqual(2m, (await inventory.GetStockAsync(owner, item.Product.Id)).Value!.Quantity);
+    }
 }

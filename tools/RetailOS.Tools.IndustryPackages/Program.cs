@@ -6,6 +6,21 @@ using RetailOS.Persistence.Local.Plugins;
 try
 {
     // Publisher keys are provisioned out of band. No default trust or private key in the repository.
+    if (args is ["normalize-public-key", var inputKey, var outputKey])
+    {
+        var pem = File.ReadAllText(inputKey).Trim();
+        if (!pem.StartsWith("-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal) ||
+            !pem.EndsWith("-----END PUBLIC KEY-----", StringComparison.Ordinal) ||
+            pem.Contains("PRIVATE KEY", StringComparison.Ordinal))
+            throw new InvalidDataException("Expected SPKI public key only.");
+        using var key = RSA.Create();
+        key.ImportFromPem(pem);
+        if (key.KeySize < 2048) throw new InvalidDataException("Publisher RSA key is too small.");
+        using var output = new FileStream(outputKey, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(output);
+        writer.Write(key.ExportSubjectPublicKeyInfoPem());
+        return 0;
+    }
     if (args is ["build", var privateKeyFile, var version, var minCore, var destination])
     {
         using var signer = RSA.Create();
@@ -57,7 +72,7 @@ try
         Console.WriteLine($"{manifest.ModuleId} {manifest.Version}: {manifest.Products.Count} templates.");
         return 0;
     }
-    Console.Error.WriteLine("Usage: build <private-key.pem> <version> <min-core> <new-output-dir> | install <public-key.pem> <core> <package> <cache-dir> | install-all <public-key.pem> <core> <package-dir> <cache-dir> | inspect <public-key.pem> <core> <module> <cache-dir>");
+    Console.Error.WriteLine("Usage: normalize-public-key <input> <new-output> | build <private-key.pem> <version> <min-core> <new-output-dir> | install <public-key.pem> <core> <package> <cache-dir> | install-all <public-key.pem> <core> <package-dir> <cache-dir> | inspect <public-key.pem> <core> <module> <cache-dir>");
     return 2;
 }
 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is ArgumentException || ex is CryptographicException || ex is UnauthorizedAccessException || ex is FormatException || ex is OverflowException)

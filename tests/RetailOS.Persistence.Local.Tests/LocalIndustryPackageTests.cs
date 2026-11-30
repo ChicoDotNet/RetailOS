@@ -45,6 +45,7 @@ public sealed class LocalIndustryPackageTests
         Assert.AreEqual(IndustryPackageInstallStatus.Installed, store.Install(Package(signer, "1.0.0")));
         Assert.ThrowsException<InvalidDataException>(() => store.Install(Package(unknown, "2.0.0")));
         Assert.ThrowsException<InvalidDataException>(() => store.Read("../data"));
+        Assert.ThrowsException<InvalidDataException>(() => store.Install(Package(signer, "2.0.0"), "dairy"));
         Assert.AreEqual("1.0.0", store.Read("butchery")!.Version);
     }
 }

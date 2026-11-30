@@ -60,7 +60,7 @@ public sealed partial class MainWindow
         var store = new LocalStore(path);
         await Task.Run(() => store.InitializeAsync());
         priceBook = new RetailOS.Application.Pricing.PriceBookService(identity, new RetailOS.Persistence.Local.Pricing.LocalPriceBook(store));
-        catalogImport = new CatalogImportService(identity, new LocalCatalogImport(store));
+        catalogImport = new CatalogImportService(identity, new LocalCatalogImport(store), GetIndustrySource(), new RetailOS.Persistence.Local.Plugins.LocalIndustryRepository(store));
         catalog = new CatalogService(identity, new LocalCatalogRepository(store));
         return catalog;
     }

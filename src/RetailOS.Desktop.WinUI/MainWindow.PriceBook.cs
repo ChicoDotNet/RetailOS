@@ -133,7 +133,8 @@ public sealed partial class MainWindow
         var csv = CsvInput.Text;
         await RunCatalogAsync(async (_, token) =>
         {
-            var preview = await Task.Run(() => CatalogCsv.Preview(csv));
+            if (catalogImport is null) return;
+            var preview = await Task.Run(() => catalogImport.PreviewAsync(token, csv));
             if (token != sessionToken) return;
             CsvFeedback.Text = PreviewText(preview);
         });
@@ -154,7 +155,8 @@ public sealed partial class MainWindow
         catch (ArgumentException) { CsvFeedback.Text = "Revisa el margen mínimo."; return; }
         await RunCatalogAsync(async (service, token) =>
         {
-            var preview = await Task.Run(() => CatalogCsv.Preview(csv));
+            if (catalogImport is null) return;
+            var preview = await Task.Run(() => catalogImport.PreviewAsync(token, csv));
             if (token != sessionToken) return;
             CsvFeedback.Text = PreviewText(preview);
             if (!preview.IsValid) return;

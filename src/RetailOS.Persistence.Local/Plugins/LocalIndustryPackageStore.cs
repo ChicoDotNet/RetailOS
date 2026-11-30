@@ -4,23 +4,23 @@ using RetailOS.Domain.Plugins;
 
 namespace RetailOS.Persistence.Local.Plugins;
 
-public enum IndustryPackageInstallStatus { Installed, AlreadyInstalled, VersionConflict, DowngradeRejected }
-
 /// <summary>Authenticated local data-only package cache. Does not activate modules or access a commercial database.</summary>
-public sealed class LocalIndustryPackageStore(string directory, string trustedPublicKeyPem, Version coreVersion)
+public sealed class LocalIndustryPackageStore(string directory, string trustedPublicKeyPem, Version coreVersion) : IIndustryPackageInstaller
 {
     private readonly string root = Path.GetFullPath(directory);
 
     /// <summary>Authenticates and atomically installs an industry package; identical manifests are idempotent and lower versions are rejected.</summary>
     /// <exception cref="InvalidDataException">Package or previously installed package is invalid.</exception>
     /// <exception cref="IOException">The package cache is unavailable or another installation is in progress.</exception>
-    public IndustryPackageInstallStatus Install(ReadOnlySpan<byte> bytes)
+    public IndustryPackageInstallStatus Install(ReadOnlySpan<byte> bytes, string? expectedModuleId = null)
     {
         // Snapshot caller-owned bytes to prevent changes between verification and persistence.
         if (bytes.Length > IndustryPackageCodec.MaxEnvelopeBytes) throw new InvalidDataException("Package too large.");
         var snapshot = bytes.ToArray();
         using var key = CreateTrustedKey();
         var incoming = IndustryPackageCodec.Verify(snapshot, key, coreVersion);
+        if (expectedModuleId is not null && incoming.ModuleId != expectedModuleId)
+            throw new InvalidDataException("Unexpected package module identity.");
         Directory.CreateDirectory(root);
         var path = PackagePath(incoming.ModuleId);
         using var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
