@@ -233,7 +233,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
                 x.QuantityDelta, product.StockSymbol, x.CostPerStockUnit, x.ReferenceId, x.Reason, x.ActorId, x.OccurredAtUtc)).ToArray();
     }
 
-    private static async Task<InventoryStatus> ApplyStockAsync(LocalDbContext db, BranchScope scope, Guid warehouseId,
+    internal static async Task<InventoryStatus> ApplyStockAsync(LocalDbContext db, BranchScope scope, Guid warehouseId,
         StockMovement movement, CancellationToken ct)
     {
         var balance = await db.InventoryBalances.SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
@@ -259,7 +259,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         return InventoryStatus.Success;
     }
 
-    private static void AddMovementEvents(LocalDbContext db, BranchScope scope, Guid warehouseId, StockMovement movement)
+    internal static void AddMovementEvents(LocalDbContext db, BranchScope scope, Guid warehouseId, StockMovement movement)
     {
         db.StockLedger.Add(new StockLedgerRow
         {
