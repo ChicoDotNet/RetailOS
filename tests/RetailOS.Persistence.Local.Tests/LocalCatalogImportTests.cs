@@ -1,6 +1,9 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
+using RetailOS.Application.Inventory;
+using RetailOS.Persistence.Local.Inventory;
+using RetailOS.Domain.Inventory;
 using RetailOS.Application.Pricing;
 using RetailOS.Persistence.Local.Catalog;
 using RetailOS.Persistence.Local.Identity;
@@ -104,5 +107,35 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(CatalogStatus.Denied, (await import.CreateQuickAsync(cashier, draft)).Status);
         Assert.AreEqual(0, (await prices.ListsAsync(token)).Value!.Count);
         Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
+    }
+    [TestMethod]
+    public async Task QuickOpeningCreatesProductPriceBalanceAndLedgerOnlyOnce()
+    {
+        var (identity, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("OPEN-1", "Limón", "Frutería", "kg", 15m, 25m, false, 3.75m);
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, draft.Code)).Value!.Single();
+        var store = new LocalStore(Path.Combine(folder, "store.db"));
+        var inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store));
+        Assert.AreEqual(3.75m, (await inventory.GetStockAsync(token, product.Product.Id)).Value!.Quantity);
+        var ledger = (await inventory.GetLedgerAsync(token, product.Product.Id)).Value!.Single();
+        Assert.AreEqual(InventoryMovementKind.Opening, ledger.Kind);
+        Assert.AreEqual(15m, ledger.CostPerStockUnit!.Value);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.CreateQuickAsync(token, draft)).Status);
+        Assert.AreEqual(3.75m, (await inventory.GetStockAsync(token, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await inventory.GetLedgerAsync(token, product.Product.Id)).Value!.Count);
+        var list = (await prices.ListsAsync(token)).Value!.Single();
+        Assert.AreEqual(25m, (await prices.QuoteAsync(token, product.Product.Id, list.Id, 1m)).Value!.UnitPrice);
+    }
+
+    [TestMethod]
+    public async Task InvalidOpeningQuantityLeavesNoProductOrPriceList()
+    {
+        var (_, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("OPEN-2", "Lápiz", "Papelería", "pza", 2m, 5m, false, .5m);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft)).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { OpeningQuantity = -1m })).Status);
+        Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
+        Assert.AreEqual(0, (await prices.ListsAsync(token)).Value!.Count);
     }
 }
