@@ -21,6 +21,7 @@ internal static class SupplierPayableModel
             b.ToTable("SupplierPayments");
             b.HasKey(x => new { x.TenantId, x.BranchId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.PayableId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.PayableId, x.Reference }).IsUnique();
             b.HasOne<SupplierPayableRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.PayableId }).OnDelete(DeleteBehavior.Restrict);
         });
     }

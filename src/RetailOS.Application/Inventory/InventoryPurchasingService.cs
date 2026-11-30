@@ -37,7 +37,11 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
             draft.Lines.Any(x => x is null || x.ProductId == Guid.Empty || x.ProductVersion <= 0 || x.Quantity <= 0 || x.UnitCostPerPurchaseUnit < 0) ||
             draft.Lines.Select(x => x.ProductId).Distinct().Count() != draft.Lines.Count)
             return new(InventoryStatus.Invalid, null);
-        try { return await repository.CreateOrderAsync(Actor(session), session.Installation.Scope.BranchId, draft, ct); }
+        try
+        {
+            _ = draft.Lines.Sum(x => checked(x.Quantity * x.UnitCostPerPurchaseUnit));
+            return await repository.CreateOrderAsync(Actor(session), session.Installation.Scope.BranchId, draft, ct);
+        }
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
     }
 

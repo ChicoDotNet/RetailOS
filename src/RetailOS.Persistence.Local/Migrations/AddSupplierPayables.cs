@@ -43,6 +43,7 @@ public sealed class AddSupplierPayables : Migration
                 "SupplierPayables", new[] { "TenantId", "BranchId", "Id" }, onDelete: ReferentialAction.Restrict);
         });
         m.CreateIndex("IX_SupplierPayments_TenantId_BranchId_PayableId", "SupplierPayments", new[] { "TenantId", "BranchId", "PayableId" });
+        m.CreateIndex("IX_SupplierPayments_TenantId_BranchId_PayableId_Reference", "SupplierPayments", new[] { "TenantId", "BranchId", "PayableId", "Reference" }, unique: true);
     }
 
     protected override void Down(MigrationBuilder m)
@@ -79,6 +80,7 @@ internal static class SupplierPayablesMigrationModel
             b.Property<string>("Method").IsRequired().HasColumnType("TEXT"); b.Property<string>("Reference").IsRequired().HasColumnType("TEXT");
             b.Property<Guid>("RecordedBy").HasColumnType("TEXT"); b.Property<DateTimeOffset>("RecordedAtUtc").HasColumnType("TEXT");
             b.HasKey("TenantId", "BranchId", "Id"); b.HasIndex("TenantId", "BranchId", "PayableId");
+            b.HasIndex("TenantId", "BranchId", "PayableId", "Reference").IsUnique();
             b.ToTable("SupplierPayments");
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.SupplierPayableRow", b =>

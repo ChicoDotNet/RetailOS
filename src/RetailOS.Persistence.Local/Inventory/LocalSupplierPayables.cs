@@ -78,6 +78,8 @@ public sealed class LocalSupplierPayables(LocalStore store) : ISupplierPayableRe
             return new(InventoryStatus.AlreadyRecorded, await InfoAsync(db, scope, row, ct));
         }
         if (draft.PaidOn < row.IssueDate) return new(InventoryStatus.Invalid, null);
+        if (await Payments(db, scope).AnyAsync(x => x.PayableId == row.Id && x.Reference == draft.Reference, ct))
+            return new(InventoryStatus.Conflict, null);
         var amounts = await Payments(db, scope).Where(x => x.PayableId == row.Id).Select(x => x.Amount).ToListAsync(ct);
         if (draft.Amount > row.NetAmount - amounts.Sum()) return new(InventoryStatus.Conflict, null);
         db.Set<SupplierPaymentRow>().Add(new SupplierPaymentRow { TenantId = scope.TenantId, BranchId = scope.BranchId,

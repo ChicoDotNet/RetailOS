@@ -48,7 +48,7 @@ public sealed class SupplierPayableService(ILocalIdentity identity, ISupplierPay
             draft.PaidOn == default || !Text(draft.Method, 40) || !Text(draft.Reference, 100))
             return new(InventoryStatus.Invalid, null);
         return await repository.PayAsync(new(s.Installation.Scope.TenantId, s.UserId), s.Installation.Scope,
-            draft with { Method = draft.Method.Trim(), Reference = draft.Reference.Trim() }, ct);
+            draft with { Method = draft.Method.Trim(), Reference = draft.Reference.Trim().ToUpperInvariant() }, ct);
     }
     /// <summary>Returns authorized branch payables, including settled balances and immutable payment history.</summary>
     public async Task<InventoryResult<IReadOnlyList<SupplierPayableInfo>>> ListAsync(string token, CancellationToken ct = default)

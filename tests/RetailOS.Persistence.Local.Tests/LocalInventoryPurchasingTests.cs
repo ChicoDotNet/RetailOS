@@ -245,6 +245,7 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(140m, partial.Value!.Balance);
         Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await accounting.PayAsync(owner, pay)).Status);
         Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, pay with { Amount = 101m })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, pay with { Id = Guid.NewGuid(), Reference = "ref-01" })).Status);
         Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, pay with { Id = Guid.NewGuid(), Amount = 141m })).Status);
         Assert.AreEqual(InventoryStatus.Success, (await accounting.PayAsync(owner, pay with { Id = Guid.NewGuid(), Amount = 140m, Reference = "REF-02" })).Status);
         Assert.AreEqual(0m, (await accounting.ListAsync(owner)).Value!.Single().Balance);
