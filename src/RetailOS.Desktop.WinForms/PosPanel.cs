@@ -250,30 +250,13 @@ internal sealed class PosPanel : UserControl
         { status.Text = "Agrega productos antes de registrar una venta de prueba."; return Task.CompletedTask; }
         if (cart.RequiresApproval)
         { status.Text = "El carrito requiere autorización. Retira el descuento o corrige el precio antes del cobro."; return Task.CompletedTask; }
-        using var dialog = new Form { Text = "Cobro de entrenamiento · MXN", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(440, 225), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
-        var cash = new TextBox { Text = cart.Total.ToString("0.00", culture), Width = 140, AccessibleName = "Efectivo recibido MXN" };
-        var ok = new Button { Text = "Registrar venta de prueba", AutoSize = true };
-        var cancel = new Button { Text = "Cancelar", AutoSize = true, DialogResult = DialogResult.Cancel };
-        var notice = new Label { AutoSize = true, MaximumSize = new Size(400, 0), Text = "Solo prueba con datos sintéticos. Modifica existencias y caja locales. No genera CFDI ni incluye impuestos." };
-        var feedback = new Label { AutoSize = true, MaximumSize = new Size(400, 0) };
-        var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
-        layout.Controls.AddRange([notice, new Label { Text = $"Total neto: {cart.Total.ToString("C2", culture)}", AutoSize = true },
-            new Label { Text = "Efectivo recibido", AutoSize = true }, cash, Flow(ok, cancel), feedback]);
-        dialog.Controls.Add(layout); dialog.CancelButton = cancel; dialog.AcceptButton = ok;
-        decimal received = 0;
-        ok.Click += (_, _) =>
-        {
-            if (!TryNumber(cash, out received) || received < cart.Total || decimal.Round(received, 2) != received)
-            { feedback.Text = "El efectivo debe cubrir el total exacto en centavos."; return; }
-            dialog.DialogResult = DialogResult.OK;
-        };
+        using var dialog = new TrainingPaymentDialog(cart.Total);
         if (dialog.ShowDialog(this) != DialogResult.OK) return Task.CompletedTask;
         var session = pos;
         var service = checkout;
         return RunAsync(async () =>
         {
-            var result = await Task.Run(() => session.CheckoutCashAsync(service, received));
+            var result = await Task.Run(() => session.CheckoutAsync(service, dialog.CashReceived, dialog.Tenders));
             Apply(result.Workspace, "");
             status.Text = result.Checkout.Status switch
             {
@@ -283,7 +266,8 @@ internal sealed class PosPanel : UserControl
                 CheckoutStatus.PriceChanged => "Precio o producto cambió. Vuelve a capturar la línea.",
                 CheckoutStatus.InsufficientStock => "Existencias insuficientes; no se registró la venta.",
                 CheckoutStatus.ApprovalRequired => "Autorización pendiente; no se registró la venta.",
-                CheckoutStatus.Conflict => "Resultado no confirmado. Revisa Ventas de prueba; repite solo con el mismo efectivo.",
+                CheckoutStatus.ReferenceAlreadyUsed => "La referencia de prueba ya pertenece a otra venta. No se registró.",
+                CheckoutStatus.Conflict => "Resultado no confirmado. Revisa Ventas de prueba; repite solo con los mismos pagos.",
                 CheckoutStatus.Denied => "Sesión o turno no autorizado.",
                 _ => "Datos de cobro inválidos; no se registró la venta."
             };
