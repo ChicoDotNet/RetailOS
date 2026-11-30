@@ -23,6 +23,7 @@ public sealed class WindowsPendingSaleStoreTests
         var journal = new WindowsPendingSaleStore(folder);
         journal.Record(reference);
         journal.Record(reference);
+        journal.Record(reference with { CreatedAtUtc = reference.CreatedAtUtc.AddMinutes(5) });
         var raw = File.ReadAllBytes(Path.Combine(folder, reference.SaleId.ToString("N") + ".bin"));
         Assert.IsFalse(System.Text.Encoding.UTF8.GetString(raw).Contains("Cashier", StringComparison.Ordinal));
         var reopened = new WindowsPendingSaleStore(folder);
