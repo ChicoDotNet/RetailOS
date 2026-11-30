@@ -10,9 +10,11 @@ internal sealed class RawPrinterTransport : IPrinterTransport
 {
     private readonly string printer;
 
+    /// <summary>Lists printer names registered on the workstation.</summary>
     public static IReadOnlyList<string> ListPrinters() => PrinterSettings.InstalledPrinters.Cast<string>()
         .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
 
+    /// <summary>Creates a raw printer transport for the selected printer.</summary>
     public RawPrinterTransport(string printer)
     {
         if (string.IsNullOrWhiteSpace(printer) || !ListPrinters().Contains(printer, StringComparer.OrdinalIgnoreCase))
@@ -20,6 +22,7 @@ internal sealed class RawPrinterTransport : IPrinterTransport
         this.printer = printer;
     }
 
+    /// <summary>Writes the provided diagnostic payload to the selected printer.</summary>
     public Task WriteAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default)
     {
         if (payload.IsEmpty || payload.Length > 8192) throw new ArgumentException("Invalid diagnostic payload.", nameof(payload));

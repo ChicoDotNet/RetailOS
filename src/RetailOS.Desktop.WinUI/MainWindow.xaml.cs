@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     private bool identityBusy;
     private bool identityLoaded;
 
+    /// <summary>Initializes the main window and navigation.</summary>
     public MainWindow()
     {
         StartupDiagnostics.Write("MainWindow: before InitializeComponent");

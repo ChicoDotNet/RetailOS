@@ -8,9 +8,11 @@ namespace RetailOS.Desktop.WinForms.Hardware;
 /// <summary>One diagnostic read on an explicitly selected COM port; never writes to the scale.</summary>
 internal static class SerialScaleDiagnostics
 {
+    /// <summary>Lists serial ports available on the workstation.</summary>
     public static IReadOnlyList<string> ListPorts() => SerialPort.GetPortNames()
         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
 
+    /// <summary>Reads and validates a serial scale frame using the specified port configuration.</summary>
     public static Task<ScaleFrame> ReadAsync(string portName, int baudRate, decimal capacityKg, CancellationToken ct = default)
     {
         if (!ListPorts().Contains(portName, StringComparer.OrdinalIgnoreCase))

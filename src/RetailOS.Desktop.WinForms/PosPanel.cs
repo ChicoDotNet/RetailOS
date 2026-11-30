@@ -60,6 +60,7 @@ internal sealed class PosPanel : UserControl
     public bool HasWork => snapshot is not null && (snapshot.Lines.Count > 0 || snapshot.Held.Count > 0);
     public bool IsBusy => busy;
 
+    /// <summary>Initializes the local training POS workspace.</summary>
     public PosPanel()
     {
         Dock = DockStyle.Fill;
@@ -233,6 +234,7 @@ internal sealed class PosPanel : UserControl
         });
     }
 
+    /// <summary>Revokes the local POS session and clears the current workspace.</summary>
     public void EndSession()
     {
         identity?.Logout(token);
