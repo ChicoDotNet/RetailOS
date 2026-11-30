@@ -35,3 +35,6 @@ Done: código/documentación revisados, pruebas proporcionales observadas, segur
 
 ## Cadencia
 Standup de cuatro preguntas: estado de ejecución; avance demostrable desde último corte con % del incremento y global estimados; siguiente resultado; bloqueos. Cada cinco I05/I10/.../I45, retrospectiva en docs/reviews/ con “Te felicito por...”, “Puedes mejorar...”, “Deja de...”. Alineación PR: contribución al portafolio digital mediante evidencia publicable y a madurez operativa mediante controles; no inferir resultados del programa de 144 iteraciones. No hacer claims de publicación/adopción solo por commits.
+
+## Cadencia incremental (decisión PO 2026-11-29)
+Un turno puede contener múltiples incrementos. No esperar cada ejecución CI para continuar desarrollando cortes independientes o apilados en feature; registrar SHA y deuda de verificación, revisar resultados cuando estén disponibles y corregir regresiones. Mantener pruebas, criterios de aceptación y gates de integración/promoción; no declarar PASS sin evidencia observada.
