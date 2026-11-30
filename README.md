@@ -46,3 +46,5 @@ El POS remoto mantiene un journal cifrado de **folios de venta pendientes de con
 
 ### I14 — Compras avanzadas (candidato)
 Órdenes multilínea de hasta 200 productos, cancelación auditada antes de recibir, recepción parcial por partida o completa, consulta de recepciones y costos netos, conciliación manual de factura neta y abonos externos de entrenamiento. [I14: alcance y QA](docs/iterations/I14-purchase-orders.md). No sustituye contabilidad fiscal ni ejecuta pagos.
+
+La consulta de existencias incluye historial de costos de recepciones por proveedor (sin cotizaciones ni órdenes pendientes), antes de impuestos y con versión/unidad históricas.

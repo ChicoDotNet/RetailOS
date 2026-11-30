@@ -6,12 +6,12 @@ Leer AGENTS.md, README.md, docs/engineering/delivery.md, docs/product/roadmap.md
 - .NET SDK 11.0.100, WinUI/WinForms, SQLite local. POS y 70 plugins gratuitos, 201 plantillas genéricas; no ventas reales ni CFDI. Cloud optativo; marketplace multicomercio diferido.
 - I12 abierta: P5 5/7 validados, confianza/rotación/hosting, ClickOnce firmado instalación/actualización, catálogo GTIN y QA piloto.
 - I13a–e CI validados, I13f conciliación/journal DPAPI integrados: PR #36 final 00a58e48, CI 46372993414/46372986788 success, dev 8ace38c3decfaa099fdaeb33e909afefdc80b740; rama de base 46375311701 success. QA LAN HTTPS dos PCs, pairing/revocación, caída y recuperación física pendientes. No compartir SQLite por red.
-- Rama activa features/i14-purchase-orders desde 8ace38c. I14a lifecycle/ID/cancelación auditada (0c3bbc35, CI 46375540424 success). I14b UI multilínea, I14c recibos/costos, I14d conciliación estricta neta 1 recibo/1 cuenta y abonos externos, I14e UI. CS0029 en cortes anteriores corregido 867529cd; head final consultar. Hardening 9a01775b y pruebas migración 505c605f. Ver PR por rama. Cuentas netas entrenamiento, no fiscal ni transferencias. Pendientes en memoria, no durable.
+- Rama activa features/i14-purchase-orders desde 8ace38c. I14a lifecycle/ID/cancelación auditada (0c3bbc35, CI 46375540424 success). I14b UI multilínea, I14c recibos/costos, I14d conciliación estricta neta 1 recibo/1 cuenta y abonos externos, I14e UI; I14f historial de costos reales por proveedor. CS0029 en cortes anteriores corregido 867529cd; head final consultar. Hardening 9a01775b y pruebas migración 505c605f. Ver PR por rama. Cuentas netas entrenamiento, no fiscal ni transferencias. Pendientes en memoria, no durable.
 ## Medición del turno
-Inicio 11/48 recorridas (22.92%), I12/I13 abiertas, 35 posteriores. Cierre candidato 11/48, I12/I13/I14 abiertas, 34 posteriores, 37 por cerrar. Delta +5 cortes I14 implementados; 1 con CI observado al redactar; 0 principales. PR #36 integrado. Los cortes no se suman al numerador ni representan horas. Consultar evidencia final.
+Inicio 11/48 recorridas (22.92%), I12/I13 abiertas, 35 posteriores. Cierre candidato 11/48, I12/I13/I14 abiertas, 34 posteriores, 37 por cerrar. Delta +6 cortes I14 implementados; 5 con CI observado en cortes anteriores; 0 principales. PR #36 integrado. Los cortes no se suman al numerador ni representan horas. Consultar evidencia final.
 ## Siguiente
 1. Revisar CI HEAD I14 y corregir; squash a dev solo con gates. QA físico WinUI y migración; no main.
-2. I14 restante según requisitos: varios proveedores por producto, historial/comparación de costos por proveedor, devolución compensatoria, discrepancias, facturas multi-recibo, solicitud/cotización, sugerencias, gastos, evaluación y CFDI posterior con revisión fiscal. No crear deuda sin conciliación.
+2. I14 restante según requisitos: varios proveedores por producto, devolución compensatoria, discrepancias, facturas multi-recibo, solicitud/cotización, sugerencias, gastos, evaluación y CFDI posterior con revisión fiscal. No crear deuda sin conciliación.
 3. I15 costeo y valuación, I16 caducidad/FEFO, I17 despiece; paralelo QA LAN I13 y distribución I12.
 ## Comandos
 ```powershell
@@ -23,3 +23,6 @@ pwsh -File scripts/verify.ps1
 pwsh -File scripts/run-hybrid.ps1
 ```
 Si PR ya integrado, partir de dev actualizado. Respaldar bases antes de migrar. Solo datos sintéticos. No secretos, bases reales, certificados ni credenciales en repo.
+
+## Evidencia de cierre PR #37
+PR [#37](https://github.com/ChicoDotNet/RetailOS/pull/37). CI 46376237104 (867529cd) success, 46376417517 (f3ebc6e7) success y 46376481364 (c20c3de5) success. I14a–e con CI observado en cortes previos; hardening/migración y último HEAD pendientes de confirmar. I14f bc91477d: historial por producto/proveedor desde recepciones reales, unidades y costos históricos, máximo 500 resultados (UI 100); prueba excluye órdenes sin recibir. CI pendiente. No confundir resultados anteriores con HEAD final. Seis métodos de prueba nuevos y seis cortes de I14, sin cerrar principal. Siguiente: verificar regresión final y continuar RF restantes.

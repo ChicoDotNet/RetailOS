@@ -23,3 +23,8 @@ Orden = intención de compra, recepción = mercancía recibida, cuenta = concili
 Revisar CI final y logs, corregir y squash a dev. Completar RF pendientes: proveedores por producto, comparativa y costos, devolución a proveedor con compensación y control de cuenta, múltiples recepciones por factura, discrepancias/impuestos/CFDI (revisión fiscal), sugerencias/gastos y evaluación. Después I15 valuación/kárdex, I16 lotes/caducidad/FEFO. I12/13 QA paralelos. 
 ## Balance
 Inicio 11/48 recorridas, dos abiertas. Cierre 11/48, tres abiertas I12/13/14, 34 posteriores, 37 por cerrar. Cinco nuevos cortes I14 con código, solo I14a observado en CI al redactar. No contar como esfuerzo ni aceptación.
+
+## I14f — costos históricos por proveedor
+bc91477d incorpora consulta autorizada por producto, tenant y sucursal de recepciones reales, proveedor, versión, factor y costo histórico por unidad de compra/almacén. No incluye órdenes pendientes ni sugiere compra automáticamente. Resultados hasta 500, UI 100; ordenamiento en memoria de las observaciones del producto (optimización de consultas para volumen futuro). Prueba de dos proveedores, exclusión de OC no recibida, límite y denegación a cajero. CI pendiente.
+## Evidencia de cierre actualizada
+PR #37 abierto. 867529cd (46376237104), f3ebc6e7 (46376417517), c20c3de5 (46376481364): success. I14a–e validados en cortes previos, no QA físico ni HEAD final. I14f implementado; hardening y prueba de migración pendientes de confirmar. Delta +6 cortes implementados, 5 con CI observado; 6 tests nuevos. 11/48 principales sin cambio; 3 abiertas, 34 posteriores.
