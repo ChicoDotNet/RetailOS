@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         // Never mutate template children or internal WinUI controls.
         foreach (var control in new Control[] { CompanyInput, BranchInput, OwnerInput, OwnerPassword, OwnerConfirm,
             ProvisionButton, LoginUsername, LoginPassword, LoginButton, LogoutButton, NewUsername, NewPassword,
-            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton, RegisterCodeInput, RegisterNameInput, CreateRegisterButton })
+            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton, RegisterCodeInput, RegisterNameInput, CreateRegisterButton, RegisterOverviewButton })
             control.IsEnabled = enabled;
     }
 
@@ -126,6 +126,9 @@ public sealed partial class MainWindow
         LoginPanel.Visibility = info is not null && session is null ? Visibility.Visible : Visibility.Collapsed;
         SessionPanel.Visibility = session is not null ? Visibility.Visible : Visibility.Collapsed;
         ManagePanel.Visibility = session?.Role == LocalRole.Owner ? Visibility.Visible : Visibility.Collapsed;
+        RegisterOverviewPanel.Visibility = session is not null && LocalPermissions.Allows(session.Role, LocalPermission.ViewReports)
+            ? Visibility.Visible : Visibility.Collapsed;
+        RegisterOverviewText.Text = "";
         RegisterSummary.Text = "";
         if (session?.Role == LocalRole.Owner && identity is ILocalRegisters registers)
         {
@@ -254,5 +257,26 @@ public sealed partial class MainWindow
                 result is null ? "Caja no registrada" : "Caja registrada",
                 result is null ? "Revisa permisos o código duplicado." : $"Usa {result.Code} al iniciar sesión en el POS de entrenamiento."));
         }, "create-register");
+    }
+
+    private async void RegisterOverview_Click(object sender, RoutedEventArgs args)
+    {
+        if (!RequireIdentity(true) || identity is not ILocalRegisters registers) return;
+        var token = sessionToken!;
+        await RunIdentityAsync(async () =>
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
+            var store = new RetailOS.Persistence.Local.LocalStore(path);
+            await Task.Run(() => store.InitializeAsync());
+            var service = new RetailOS.Application.Sales.RegisterOverviewService(identity!, new RetailOS.Persistence.Local.Sales.LocalCashShifts(store));
+            var items = await Task.Run(() => service.ReadAsync(token));
+            if (items is null || token != sessionToken)
+            { RegisterOverviewText.Text = ""; NotifyIdentity(new(IdentityNoticeKind.Warning, "Sin autorización", "Inicia sesión con permisos de reportes.")); return; }
+            var names = (await Task.Run(() => registers.ListRegistersAsync(token))).ToDictionary(x => x.Id, x => x.Code);
+            RegisterOverviewText.Text = items.Count == 0 ? "No hay turnos abiertos." :
+                string.Join("\n", items.Select(x => $"{names.GetValueOrDefault(x.RegisterId, "Caja sin etiqueta")} · esperado {x.Shift.Expected:C2}")) +
+                $"\nTotal esperado (turnos abiertos): {items.Sum(x => x.Shift.Expected):C2}";
+            NotifyIdentity(new(IdentityNoticeKind.Success, "Cajas consultadas", "Consulta de entrenamiento; no modifica saldos."));
+        }, "register-overview");
     }
 }

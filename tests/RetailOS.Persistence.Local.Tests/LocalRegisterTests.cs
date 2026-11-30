@@ -65,7 +65,46 @@ public sealed class LocalRegisterTests
         Assert.AreEqual(CashShiftStatus.Success, (await shifts.MoveAsync(first.Token, new(Guid.NewGuid(), a, 50, "Entrada"))).Status);
         Assert.AreEqual(150m, (await shifts.CurrentAsync(first.Token)).Value!.Expected);
         Assert.AreEqual(200m, (await shifts.CurrentAsync(next.Token)).Value!.Expected);
+        var overview = new RegisterOverviewService(identity, new LocalCashShifts(store));
+        Assert.AreEqual(350m, (await overview.ReadAsync(first.Token))!.Sum(x => x.Shift.Expected));
+        Assert.IsTrue(await identity.CreateUserAsync(first.Token, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.IsNull(await overview.ReadAsync(cashier.Token));
         Assert.AreEqual(CashShiftStatus.Success, (await shifts.CloseAsync(first.Token, a, 150)).Status);
         Assert.AreEqual(b, (await shifts.CurrentAsync(next.Token)).Value!.Id);
+        Assert.AreEqual(1, (await overview.ReadAsync(first.Token))!.Count);
+    }
+
+    /// <summary>Replays the schema-v1 upgrade while preserving the original device, users and default cash shift.</summary>
+    [TestMethod]
+    public async Task IdentityV1MigrationPreservesPrimaryRegisterAndOpenShift()
+    {
+        var path = Path.Combine(folder, "identity.db");
+        var identity = new LocalIdentityStore(path);
+        await identity.InitializeAsync();
+        await identity.ProvisionAsync(new("Demo", "Sucursal", "owner", Password));
+        var owner = (await identity.LoginAsync("owner", Password)).Session!;
+        var store = new LocalStore(Path.Combine(folder, "store.db"));
+        await store.InitializeAsync();
+        var shifts = new CashShiftService(identity, new LocalCashShifts(store));
+        var shift = Guid.NewGuid();
+        Assert.AreEqual(CashShiftStatus.Success, (await shifts.OpenAsync(owner.Token, shift, 175)).Status);
+        // Reconstruct the previous schema shape without altering original installation or user rows.
+        await using (var db = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+        {
+            await db.OpenAsync();
+            await using var cmd = db.CreateCommand();
+            cmd.CommandText = "DROP TABLE LocalRegisters; PRAGMA user_version=1;";
+            await cmd.ExecuteNonQueryAsync();
+        }
+        var reopened = new LocalIdentityStore(path);
+        await reopened.InitializeAsync();
+        var current = (await reopened.LoginAtRegisterAsync("owner", Password, "CAJA-01")).Session!;
+        Assert.AreEqual(owner.Installation, current.Installation);
+        Assert.AreEqual(owner.UserId, current.UserId);
+        var recovered = await new CashShiftService(reopened, new LocalCashShifts(store)).CurrentAsync(current.Token);
+        Assert.AreEqual(shift, recovered.Value!.Id);
+        Assert.AreEqual(175m, recovered.Value.Expected);
     }
 }
