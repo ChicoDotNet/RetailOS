@@ -41,6 +41,8 @@ public sealed partial class MainWindow
         CatalogSignIn.Visibility = session is null ? Visibility.Visible : Visibility.Collapsed;
         CatalogWorkspace.Visibility = session is null ? Visibility.Collapsed : Visibility.Visible;
         CatalogEditPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
+        QuickProductPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
+        if (session is null) { QuickCode.Text = QuickName.Text = QuickDepartment.Text = QuickCost.Text = QuickSalePrice.Text = ""; QuickFeedback.IsOpen = false; }
         PriceAdminPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         CatalogInactive.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         if (session is null) CatalogFeedback.Text = "Inicia sesión para consultar el catálogo.";

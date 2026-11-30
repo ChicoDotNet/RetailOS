@@ -16,14 +16,35 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))
         .Normalize(NormalizationForm.FormC).ToUpperInvariant();
 
-    public async Task<ImportResult> ImportNewAsync(CatalogActor actor, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default)
+    public Task<ImportResult> ImportRetailAsync(CatalogActor actor, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default)
+        => ImportCoreAsync(actor, null, preview, minimumMargin, ct);
+
+    public Task<ImportResult> ImportNewAsync(CatalogActor actor, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default)
+        => ImportCoreAsync(actor, priceListId, preview, minimumMargin, ct);
+
+    private async Task<ImportResult> ImportCoreAsync(CatalogActor actor, Guid? selectedListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct)
     {
         if (!preview.IsValid) return new(CatalogStatus.Invalid, 0, preview.Issues);
         await using var db = store.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var tenant = actor.TenantId;
-        if (!await db.PriceLists.AnyAsync(x => x.TenantId == tenant && x.Id == priceListId, ct))
-            return new(CatalogStatus.NotFound, 0, [new(0, "La lista de precios ya no existe.")]);
+        Guid priceListId;
+        if (selectedListId is Guid selected)
+        {
+            if (!await db.PriceLists.AnyAsync(x => x.TenantId == tenant && x.Id == selected, ct))
+                return new(CatalogStatus.NotFound, 0, [new(0, "La lista de precios ya no existe.")]);
+            priceListId = selected;
+        }
+        else
+        {
+            var retail = await db.PriceLists.SingleOrDefaultAsync(x => x.TenantId == tenant && x.NormalizedName == "MENUDEO", ct);
+            if (retail is null)
+            {
+                retail = new PriceListRow { TenantId = tenant, Id = Guid.NewGuid(), Name = "Menudeo", NormalizedName = "MENUDEO" };
+                db.PriceLists.Add(retail);
+            }
+            priceListId = retail.Id;
+        }
         var departments = (await db.CatalogDepartments.Where(x => x.TenantId == tenant).ToListAsync(ct))
             .ToDictionary(x => x.NormalizedName, StringComparer.Ordinal);
         var proposed = preview.Rows.SelectMany(x => new[] { x.Sku, x.Barcode }).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
