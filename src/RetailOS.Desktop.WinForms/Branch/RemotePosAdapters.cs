@@ -62,3 +62,25 @@ internal sealed class RemoteReceiptClient(BranchServiceClient client) : IReceipt
     /// <inheritdoc/>
     public Task<TrainingReceipt?> FindAsync(Guid saleId) => client.FindReceiptAsync(saleId);
 }
+
+
+/// <summary>Writes a durable encrypted sale locator before a remote checkout and removes it only after a definitive outcome.</summary>
+public sealed class JournaledBranchCheckoutBackend(
+    IPosCheckoutBackend backend, WindowsPendingSaleStore journal, Uri endpoint,
+    Guid terminalId, Guid registerId, string username) : IPosCheckoutBackend
+{
+    /// <summary>Records the immutable SaleId before network I/O and retains it on uncertain results for later reconciliation.</summary>
+    public async Task<CheckoutResult> CommitAsync(CheckoutCommand command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        journal.Record(new PendingSaleReference(endpoint, terminalId, registerId, username,
+            command.SaleId, DateTimeOffset.UtcNow));
+        var result = await backend.CommitAsync(command, ct);
+        if (result.Status is CheckoutStatus.Success or CheckoutStatus.AlreadyRecorded or CheckoutStatus.Invalid or
+            CheckoutStatus.NoOpenShift or CheckoutStatus.PriceChanged or CheckoutStatus.ApprovalRequired or
+            CheckoutStatus.InsufficientStock)
+            journal.Remove(command.SaleId);
+        // A conflict or authorization loss is not proof that the original checkout was never committed.
+        return result;
+    }
+}
