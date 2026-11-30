@@ -99,6 +99,13 @@ try {
     $replay = Invoke-RestMethod 'http://127.0.0.1:5187/api/v1/checkout' -Method Post -Headers $authHeaders -ContentType 'application/json' -Body $checkoutBody -TimeoutSec 3
     if ([int]$replay.status -ne 1 -or [guid]$replay.receipt.saleId -ne $saleId) { throw 'Checkout replay was not idempotent.' }
 
+    $recovered = Invoke-RestMethod "http://127.0.0.1:5187/api/v1/receipts/$saleId" -Headers $authHeaders -TimeoutSec 3
+    if ([guid]$recovered.saleId -ne $saleId -or [decimal]$recovered.total -ne 25) {
+        throw 'Receipt reconciliation did not return the exact persisted sale.'
+    }
+    $notFound = Invoke-WebRequest "http://127.0.0.1:5187/api/v1/receipts/$([guid]::NewGuid())" -Headers $authHeaders -SkipHttpErrorCheck -TimeoutSec 3
+    if ($notFound.StatusCode -ne 404) { throw 'Unknown receipt ID did not return 404.' }
+
     $receipts = @(Invoke-RestMethod 'http://127.0.0.1:5187/api/v1/receipts/pending' -Headers $authHeaders -TimeoutSec 3)
     if ($receipts.Count -ne 1 -or [decimal]$receipts[0].total -ne 25) { throw 'Receipt query did not preserve exactly one sale.' }
     $current = Invoke-RestMethod 'http://127.0.0.1:5187/api/v1/shifts/current' -Headers $authHeaders -TimeoutSec 3

@@ -17,6 +17,8 @@ public interface ICheckoutRepository
     Task<CheckoutResult> CommitAsync(BranchScope scope, Guid actor, CheckoutCommand command, CancellationToken ct);
     /// <summary>Lists training receipts pending acknowledgment or reconciliation.</summary>
     Task<IReadOnlyList<TrainingReceipt>> PendingAsync(BranchScope scope, Guid actor, CancellationToken ct);
+    /// <summary>Finds one confirmed receipt owned by the same authenticated user and register, regardless of outbox acknowledgment.</summary>
+    Task<TrainingReceipt?> FindReceiptAsync(BranchScope scope, Guid actor, Guid saleId, CancellationToken ct);
 }
 public sealed class CheckoutService(ILocalIdentity identity, ICheckoutRepository repository)
 {
@@ -35,6 +37,14 @@ public sealed class CheckoutService(ILocalIdentity identity, ICheckoutRepository
         try { return await repository.CommitAsync(s.Installation.Scope, s.UserId, command, ct); }
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(CheckoutStatus.Invalid); }
     }
+    /// <summary>Finds an exact committed sale for the authenticated user and register; null means denied or absent, without changing inventory.</summary>
+    public async Task<TrainingReceipt?> FindReceiptAsync(string token, Guid saleId, CancellationToken ct = default)
+    {
+        if (saleId == Guid.Empty) return null;
+        var session = await identity.AuthorizeAsync(token, LocalPermission.Checkout, ct);
+        return session is null ? null : await repository.FindReceiptAsync(session.Installation.Scope, session.UserId, saleId, ct);
+    }
+
     /// <summary>Lists training receipts pending acknowledgment or reconciliation.</summary>
     public async Task<IReadOnlyList<TrainingReceipt>> PendingAsync(string token, CancellationToken ct = default)
     {

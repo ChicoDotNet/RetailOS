@@ -155,6 +155,18 @@ public sealed class BranchServiceClient : IDisposable
     public Task<CheckoutResult> CheckoutAsync(CheckoutCommand command, CancellationToken ct = default) =>
         PostAsync<CheckoutResult>("api/v1/checkout", command, ct);
 
+    /// <summary>Reconciles a single sale ID with the authenticated user's register; returns null for an absent sale, and throws if access is denied.</summary>
+    public async Task<TrainingReceipt?> FindReceiptAsync(Guid saleId, CancellationToken ct = default)
+    {
+        if (saleId == Guid.Empty) throw new ArgumentException("A non-empty sale ID is required.", nameof(saleId));
+        using var request = Request(HttpMethod.Get, $"api/v1/receipts/{saleId:D}");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<TrainingReceipt>(Json, ct)
+            ?? throw new InvalidDataException("Receipt response was empty.");
+    }
+
     /// <summary>Lists pending training receipts for the authenticated user and register.</summary>
     public Task<IReadOnlyList<TrainingReceipt>> PendingReceiptsAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<TrainingReceipt>>("api/v1/receipts/pending", ct);

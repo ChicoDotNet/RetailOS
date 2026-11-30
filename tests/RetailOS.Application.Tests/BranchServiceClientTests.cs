@@ -69,4 +69,37 @@ public sealed class BranchServiceClientTests
         Assert.IsNull(await client.LoginAsync("owner", "wrong"));
         await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => client.SearchAsync(""));
     }
+
+    /// <summary>Looks up an exact receipt through authorized HTTP and treats a missing sale as not found, not as permission.</summary>
+    [TestMethod]
+    public async Task ReceiptLookupUsesAuthenticatedRouteAndHandlesMissingAndDenied()
+    {
+        var id = Guid.NewGuid();
+        var terminal = new TerminalCredential(Guid.NewGuid(), Guid.NewGuid(), new string('C', 64));
+        var receipt = new RetailOS.Application.Sales.TrainingReceipt(id, Guid.NewGuid(), Guid.NewGuid(),
+            DateTimeOffset.UtcNow, [], 25m, 50m, 25m);
+        var allow = true;
+        using var client = new BranchServiceClient(new Handler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/v1/session/login")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(
+                    new BranchRemoteSession("session", "owner", "Owner", DateTimeOffset.UtcNow.AddHours(1), "Demo")) };
+            Assert.AreEqual("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.AreEqual("session", request.Headers.Authorization?.Parameter);
+            Assert.AreEqual(terminal.TerminalId.ToString("D"), request.Headers.GetValues("X-RetailOS-Terminal-Id").Single());
+            if (!allow) return new(HttpStatusCode.Unauthorized);
+            return request.RequestUri.AbsolutePath switch
+            {
+                var x when x == $"/api/v1/receipts/{id:D}" =>
+                    new(HttpStatusCode.OK) { Content = JsonContent.Create(receipt) },
+                _ => new(HttpStatusCode.NotFound)
+            };
+        }), new Uri("https://branch.example.test/"));
+        client.UseTerminal(terminal);
+        Assert.IsNotNull(await client.LoginAsync("owner", "synthetic password"));
+        Assert.AreEqual(id, (await client.FindReceiptAsync(id))!.SaleId);
+        Assert.IsNull(await client.FindReceiptAsync(Guid.NewGuid()));
+        allow = false;
+        await Assert.ThrowsExceptionAsync<UnauthorizedAccessException>(() => client.FindReceiptAsync(id));
+    }
 }

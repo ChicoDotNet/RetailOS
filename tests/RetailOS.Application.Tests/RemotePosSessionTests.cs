@@ -130,11 +130,13 @@ public sealed class RemotePosSessionTests
         Assert.AreEqual(PosStatus.Success, (await pos.OpenAsync(list.Id)).Status);
         Assert.AreEqual(30m, (await pos.AddCodeAsync("NET-1", 1)).Cart!.Total);
         await Assert.ThrowsExceptionAsync<HttpRequestException>(() => pos.CheckoutCashAsync(backend, 50m));
+        Assert.AreEqual(backend.Commands[0].SaleId, pos.PendingSaleId);
         Assert.AreEqual(CheckoutStatus.Conflict, (await pos.CheckoutCashAsync(backend, 60m)).Checkout.Status);
         var result = await pos.CheckoutCashAsync(backend, 50m);
         Assert.AreEqual(CheckoutStatus.Success, result.Checkout.Status);
         Assert.AreEqual(2, backend.Commands.Count);
         Assert.AreEqual(backend.Commands[0].SaleId, backend.Commands[1].SaleId);
         Assert.AreEqual(backend.Commands[0], backend.Commands[1]);
+        Assert.IsNull(pos.PendingSaleId);
     }
 }

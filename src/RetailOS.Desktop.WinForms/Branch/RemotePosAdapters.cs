@@ -43,16 +43,44 @@ internal interface IReceiptClient
 {
     /// <summary>Lists confirmed training receipts visible to the current client context.</summary>
     Task<IReadOnlyList<TrainingReceipt>> PendingAsync();
+    /// <summary>Finds a confirmed sale by its full ID within the current user and register.</summary>
+    Task<TrainingReceipt?> FindAsync(Guid saleId);
 }
 
 internal sealed class LocalReceiptClient(CheckoutService checkout, string token) : IReceiptClient
 {
     /// <inheritdoc/>
     public Task<IReadOnlyList<TrainingReceipt>> PendingAsync() => checkout.PendingAsync(token);
+    /// <inheritdoc/>
+    public Task<TrainingReceipt?> FindAsync(Guid saleId) => checkout.FindReceiptAsync(token, saleId);
 }
 
 internal sealed class RemoteReceiptClient(BranchServiceClient client) : IReceiptClient
 {
     /// <inheritdoc/>
     public Task<IReadOnlyList<TrainingReceipt>> PendingAsync() => client.PendingReceiptsAsync();
+    /// <inheritdoc/>
+    public Task<TrainingReceipt?> FindAsync(Guid saleId) => client.FindReceiptAsync(saleId);
+}
+
+
+/// <summary>Writes a durable encrypted sale locator before a remote checkout and removes it only after a definitive outcome.</summary>
+public sealed class JournaledBranchCheckoutBackend(
+    IPosCheckoutBackend backend, WindowsPendingSaleStore journal, Uri endpoint,
+    Guid terminalId, Guid registerId, string username) : IPosCheckoutBackend
+{
+    /// <summary>Records the immutable SaleId before network I/O and retains it on uncertain results for later reconciliation.</summary>
+    public async Task<CheckoutResult> CommitAsync(CheckoutCommand command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        journal.Record(new PendingSaleReference(endpoint, terminalId, registerId, username,
+            command.SaleId, DateTimeOffset.UtcNow));
+        var result = await backend.CommitAsync(command, ct);
+        if (result.Status is CheckoutStatus.Success or CheckoutStatus.AlreadyRecorded or CheckoutStatus.Invalid or
+            CheckoutStatus.NoOpenShift or CheckoutStatus.PriceChanged or CheckoutStatus.ApprovalRequired or
+            CheckoutStatus.InsufficientStock)
+            journal.Remove(command.SaleId);
+        // A conflict or authorization loss is not proof that the original checkout was never committed.
+        return result;
+    }
 }

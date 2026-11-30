@@ -33,6 +33,9 @@ public sealed class PosSession
     private CartWorkspace? workspace;
     private CheckoutCommand? pendingCheckout;
 
+    /// <summary>Full identifier of a checkout whose result is not confirmed, retained for exact retry or server-side reconciliation.</summary>
+    public Guid? PendingSaleId => pendingCheckout?.SaleId;
+
     private PosResult Result(PosStatus status)
     {
         var cart = workspace?.Current;

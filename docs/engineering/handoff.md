@@ -1,49 +1,47 @@
-# Continuidad de RetailOS — punto de entrada para otro hilo
+# RetailOS — bitácora de continuidad (I12/I13)
 
-Actualización: 29/30 noviembre 2026 (México/UTC). Este archivo es una bitácora de continuidad, no sustituye consultar el remoto ni la evidencia CI.
+Actualizado: 30 nov 2026, México. **Consultar GitHub antes de asumir que estos SHA son la cabeza actual.**
 
-## Cómo retomar
-1. Leer AGENTS.md, README.md, este archivo, delivery.md, product/vision.md, roadmap.md y la iteración vigente.
-2. Consultar GitHub: dev, rama activa, PR, checks y logs; comprobar el SHA antes de modificar. No confiar en la memoria del chat como fuente de estado.
-3. Si el candidato está verde y cumple gates de integración, revisar y squash a dev; no promover a main sin aceptación. Si falla, identificar y corregir en feature mientras se avanza con cortes independientes.
-4. Escribir pruebas y XML junto con comportamiento nuevo; actualizar este archivo y la documentación de iteración en el mismo turno. Registrar resultados observados, no estimaciones de PASS.
+## Inicio de otro hilo
+1. Leer AGENTS.md, este archivo, docs/engineering/delivery.md, docs/product/roadmap.md, docs/product/requirements.md y la iteración activa.
+2. Consultar `dev`, PR abiertos, checks, ramas y último SHA; no reutilizar resultados de CI para commits posteriores.
+3. Usar rama `features/...` desde `dev`, pruebas TDD, comentarios XML en todos los métodos públicos y `pwsh -File scripts/verify.ps1`; squash PR a `dev` tras gates. No publicar `main` sin aceptación.
+4. Al cerrar cada turno: actualizar docs de iteración, este archivo y comparar métricas de inicio/cierre y evidencia.
 
-## Estado comprobado
-- RetailOS .NET 11, WinUI + WinForms, SQLite offline-first. PR #34 final 7567abd CI 46366334949/46366328737 success; integrado dev b30bb59. I13a–d validados por CI, QA físico pendiente.
-- Rama activa features/i13-branch-service desde b30bb59. Schema identidad v3: pairing y terminales; BranchAccessService liga terminal+usuario a caja; RetailOS.BranchService API LAN interna; WinUI genera/revoca pairing; smoke/staging y prueba concurrente agregados. HEAD actual consultar remoto/PR; CI en curso al redactar.
-- Branch Service: HTTP solo loopback por defecto; LAN exige opt-in + HTTPS. No configura cert/firewall/servicio. BranchServiceClient + DPAPI y selector POS Local/Sucursal implementados; PosSession usa backend común SQLite/HTTP. Devoluciones remotas fuera de I13; CI final del HEAD pendiente. Nunca compartir SQLite por red. API sigue entrenamiento.
-- I12 sigue abierta por P5f/g, catálogo/GTIN y aceptación piloto. I13e validado por CI de cortes 5763bf6/8223068/5803448; I13f parcial: concurrencia también incluida en esos verdes, cliente HTTP/DPAPI pendiente de CI y conexión al POS. XML gate activo. No main ni ventas reales.
+## Estado confirmado
+- `ChicoDotNet/RetailOS`; .NET SDK 11.0.100, híbrido WinUI + WinForms, SQLite offline-first. 70 giros y 201 plantillas genéricas. POS todavía de entrenamiento, sin impuestos ni CFDI.
+- PR #34 MultiCaja lógico y PR #35 Branch Service + cliente remoto integrados. `dev` SHA **2d0e76a723ffc6bca1222fd2253cd00648ace435**, run **46370765025** success. PR #35 squash de `features/i13-branch-service` (commit 2ad925f; CI 46369775850 y 46369769032 success).
+- I13a–e: cajas lógicas, identidad v3, enrolamiento con revocación, servicio HTTP en loopback por defecto y HTTPS LAN solo opt-in; cliente HTTP con DPAPI CurrentUser y POS remoto usando mismo carrito local; smoke de Kestrel real. I13f todavía incompleta por QA LAN dos equipos, caída/reconexión, SSL/certificados y aceptación.
+- **Rama de este turno:** `features/i13-checkout-reconciliation`, desde dev 2d0e76a. Incrementos I13f: recibo por ID exacto con scope de actor y caja, consulta WinForms, folio de resultado incierto, journal cifrado DPAPI de referencias antes de cada cobro remoto, advertencia al reabrir POS y prueba smoke; confirmar CI del último HEAD antes de integrar. Consultar PR de esta rama, no asumir que ya existe.
+- I12 sigue abierta: ClickOnce firmado/instalación y actualización reales, confianza de paquetes (rotación y revocación), catálogo GTIN autorizado y aceptación piloto. No usar SQLite por red, no ventas reales ni main.
 
-## Medición por turno
-Inicio: 11/48 principales, 37 por cerrar; I12/I13 abiertas, I13a–d 4/6 implementados con CI final del PR #34 pendiente al inicio. Durante turno: PR #34 confirmado verde e integrado; I13e implementado candidato y I13f ampliado parcialmente (pairing/revocación + concurrencia). Cierre definitivo depende de CI del HEAD; no sumar I13 al numerador hasta LAN/cliente/QA.
+## Medición estable
+- **Inicio de este turno:** 11/48 iteraciones principales recorridas (22.92% nominal); I12 e I13 abiertas, 37 por cerrar (incluye I12/I13), 35 posteriores. P5 distribución de plugins 5/7 con CI; I13a–e cubiertas por CI previo, I13f parcial.
+- **Cierre candidato:** 11/48 (delta principal 0), dos subincrementos I13f: conciliación exacta y referencias cifradas persistidas antes del POST remoto; pruebas de persistencia, HTTP y Windows DPAPI y smoke ampliado; CI/QA físico condicionados al último SHA. No contar I13 finalizada hasta LAN real. Los números son criterios/hitos, no esfuerzo real.
 
-## Decisiones vigentes del propietario
-POS local y 70 plugins comerciales gratuitos. Nube opcional monetizada: respaldos, inteligencia comercial y automatización, multisucursal y pedidos propios. Marketplace multicomercio, pago dividido y red de reparto diferidos. Instalar mediante ClickOnce y distribuir plugins de datos independientemente, sin sobrescribir inventario ni precios. Avanzar múltiples incrementos por turno, CI incremental sin esperar cada ejecución; conservar gates y corregir regresiones observadas. Documentación siempre actualizada y comentarios XML de métodos públicos.
+## Decisiones PO
+POS local y 70 plugins gratuitos; comercialización posterior solo cloud opcional (analítica, automatización, backups, multisucursal, e-commerce propio). Marketplace multicomercio tipo Rappi diferido. Varias subiteraciones por turno; CI incremental sin bloquear trabajo, pero revisión de resultados y correcciones antes de `dev`/`main`. Documentación y comentarios XML obligatorios.
 
-## Orden de trabajo recomendado
-| Orden | Resultado verificable |
-|---|---|
-| 1 | Revisar CI HEAD I13 branch service; corregir build/concurrencia/smoke y squash a dev. |
-| 2 | I13f: confirmar CI POS remoto + smoke end-to-end; probar LAN HTTPS real, caída/reconexión y dos equipos. |
-| 3 | QA LAN real con HTTPS/certificado confiable, dos equipos, concurrencia y fallos; Windows Service/firewall controlados. |
-| 4 | En paralelo I12 P5f/g confianza/ClickOnce, P6b GTIN/variantes y aceptación piloto. |
-| 5 | Tras I13, I14 compras avanzadas, I15 valuación, I16 caducidad/FEFO, I17 despiece. Marketplace multicomercio diferido. |
+## Próximas prioridades
+1. Revisar CI del PR de conciliación; integrar a dev si cumple. Verificar servidor después de caída con cobro incierto; no duplicar movimiento.
+2. I13f: QA real TLS LAN, dos PCs, pairing/revocación, concurrencia, reinicio host, reconexión y folios persistidos; preparar Windows Service y configuración firewall/certificado de manera segura. No compartir SQLite.
+3. I12: certificado/firma ClickOnce + prueba limpia, política de renovación/revocación de claves, catálogo comercial GTIN autorizado, aceptación piloto.
+4. I14 compras avanzadas, I15 valuación/kárdex, I16 caducidades/FEFO, I17 despiece, I18 etiquetas. Mantener deuda y métricas RF.
 
-## Comandos
+## Comandos base (Windows)
 ```powershell
 git fetch origin
-git switch features/i13-branch-service
+git switch features/i13-checkout-reconciliation
 git pull --ff-only
 dotnet run --project tools/RetailOS.Tools.XmlDocs -c Release -- .
 pwsh -File scripts/verify.ps1
-pwsh -File scripts/test-industry-packages.ps1
-pwsh -File scripts/stage-clickonce.ps1 -Version 0.1.0.0
+pwsh -File scripts/test-branch-service.ps1
 pwsh -File scripts/run-hybrid.ps1
 ```
-Ejecutar comandos solo si la rama sigue activa; si ya se integró, partir de dev actualizado según política Git. Proteger datos locales, no subir SQLite reales ni credenciales. No forzar ramas compartidas.
+Si la rama ya se fusionó, iniciar siguiente rama desde `dev` actualizado. No subir identity.db, store.db, DPAPI ni credenciales reales.
 
-
-
-
-## Evidencia de cierre del turno
-PR [#34](https://github.com/ChicoDotNet/RetailOS/pull/34) abierto. Rama inicial: registro/sesión efc3eeb CI 46365784501 success; UI y venta secuencial de dos cajas 5aefbe4 CI 46365878713 success. I13b/c con evidencia CI en rama inicial; I13a registro validado pero replay de migración v1 pendiente de CI, I13d consulta pendiente de CI. 4/6 implementados, 2/6 criterios completos con CI observado en rama inicial (no aceptación); regresión combinada y HEAD final pendientes. No integrar rama inicial; continuar exclusivamente desde PR #34. No servicio LAN ni venta real.
+## Evidencia adicional — PR #36
+- [PR #36](https://github.com/ChicoDotNet/RetailOS/pull/36), base dev 2d0e76a. Implementa reconciliación exacta más diario DPAPI de referencias de cobro.
+- Corte cd39864c CI 46372012447 success; UI, endpoint, runbook en 2ed3c91 CI 46372212250 / 46372234173 success. Los cortes posteriores con journal fallaron inicialmente en prueba LocalCheckoutTests.cs por usar `PendingEvent.MovementId` (propiedad inexistente); corregido a `EventId` en f34ad1c. No interpretar como resultado final hasta consultar los checks del SHA nuevo.
+- Los tests adicionales de persistencia de referencia cifrada, reintento diferido y write-ahead tienen XML. No hay cola offline de comandos; solo referencia de folio.
+- Comparativo de este turno: 11/48 principales al inicio y cierre (0 cierres); **+2 subincrementos I13f** (búsqueda exacta y journal DPAPI), CI de cierre del journal aún pendiente de observar. I13 no está aceptada: faltan LAN real, dos PC, HTTPS firmado, caída/reinicio y pruebas físicas. P5 5/7, I12 abierta.
