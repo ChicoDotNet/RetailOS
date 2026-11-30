@@ -583,4 +583,42 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(0, (await service.ListOrdersAsync(owner)).Value!.Count);
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
     }
+
+    /// <summary>Rejects foreign access and stale release, but permits audited cancellation of an obsolete draft.</summary>
+    [TestMethod]
+    public async Task ProcurementRejectsForeignAccessAndStaleRelease()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var p = new ProcurementService(identity, new LocalProcurement(store));
+        var source = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var today = new DateOnly(2026, 11, 30);
+        var link = new ProductSupplierDraft(product.Product.Id, supplier.Id, "EXT");
+        Assert.AreEqual(InventoryStatus.Success, (await p.LinkAsync(owner, link)).Status);
+        var draft = new ProcurementRequestDraft(Guid.NewGuid(), product.Product.Id, product.Version, 1m, today.AddDays(7), "Reposición", [supplier.Id]);
+        Assert.AreEqual(InventoryStatus.Success, (await p.CreateAsync(owner, draft)).Status);
+        var offer = new SupplierOfferDraft(Guid.NewGuid(), product.Product.Id, product.Version, supplier.Id,
+            "Q-01", 240m, 1m, today, today.AddDays(7), 2);
+        Assert.AreEqual(InventoryStatus.Success, (await source.RecordAsync(owner, offer)).Status);
+        var foreignIdentity = new LocalIdentityStore(Path.Combine(folder, "other-procurement.db"));
+        await foreignIdentity.InitializeAsync();
+        await foreignIdentity.ProvisionAsync(new("Other", "Other", "other", Password));
+        var other = (await foreignIdentity.LoginAsync("other", Password)).Session!;
+        var foreign = new ProcurementService(foreignIdentity, new LocalProcurement(store));
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.LinkAsync(other.Token, link)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.ListLinksAsync(other.Token, draft.ProductId)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.CreateAsync(other.Token, draft)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.ListRequestsAsync(other.Token, draft.ProductId)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.TransitionAsync(other.Token, draft.Id, ProcurementRequestStatus.Released, "Foreign")).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.AttachOfferAsync(other.Token, draft.Id, offer.Id)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.CompareRepliesAsync(other.Token, draft.Id, today)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.ListRepliesAsync(other.Token, draft.Id)).Status);
+        var entry = product.Product;
+        Assert.AreEqual(CatalogStatus.Success, (await catalog.SaveAsync(owner, new(entry.Id, product.Version, entry.Sku,
+            "Leche modificada", entry.DepartmentId, entry.Kind, entry.StockUnit, entry.PurchaseUnit, entry.SaleUnit, entry.Barcodes))).Status);
+        Assert.AreEqual(InventoryStatus.VersionConflict, (await p.TransitionAsync(owner, draft.Id, ProcurementRequestStatus.Released, "Liberar")).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await p.TransitionAsync(owner, draft.Id, ProcurementRequestStatus.Cancelled, "Versión anterior")).Status);
+        Assert.AreEqual(ProcurementRequestStatus.Cancelled, (await p.ListRequestsAsync(owner, draft.ProductId)).Value!.Single().Status);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+    }
 }
