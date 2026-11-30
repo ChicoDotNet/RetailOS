@@ -45,6 +45,8 @@ internal sealed class PosPanel : UserControl
     private PosSession? pos;
     private CashShiftService? shifts;
     private CheckoutService? checkout;
+    private RefundService? refunds;
+    private bool canRefund;
     private string? token;
     private CartSnapshot? snapshot;
     private bool busy;
@@ -205,6 +207,8 @@ internal sealed class PosPanel : UserControl
                 pos = new PosSession(identity, catalog, prices, session.Token);
                 shifts = new CashShiftService(identity, new LocalCashShifts(store));
                 checkout = new CheckoutService(identity, new LocalCheckout(store));
+                refunds = new RefundService(identity, new LocalRefunds(store));
+                canRefund = LocalPermissions.Allows(session.Role, LocalPermission.ApproveReturn);
                 var available = await Task.Run(() => prices.ListsAsync(session.Token));
                 if (available.Status != PriceBookStatus.Success)
                 {
@@ -232,7 +236,7 @@ internal sealed class PosPanel : UserControl
     public void EndSession()
     {
         identity?.Logout(token);
-        token = null; pos = null; shifts = null; checkout = null; snapshot = null; prices = null; catalog = null;
+        token = null; pos = null; shifts = null; checkout = null; refunds = null; canRefund = false; snapshot = null; prices = null; catalog = null;
         if (IsDisposed) return;
         lines.Rows.Clear(); matches.DataSource = null; lists.DataSource = null; held.DataSource = null;
         total.Text = "$0.00"; approval.Text = "Sin sesión"; sessionLabel.Text = "Sin sesión";
@@ -291,17 +295,13 @@ internal sealed class PosPanel : UserControl
         if (checkout is null || token is null) return Task.CompletedTask;
         var service = checkout;
         var currentToken = token;
+        var refundService = canRefund ? refunds : null;
         return RunAsync(async () =>
         {
-            var receipts = await Task.Run(() => service.PendingAsync(currentToken));
-            using var dialog = new Form { Text = "Ventas locales de entrenamiento", StartPosition = FormStartPosition.CenterParent,
-                Size = new Size(700, 420) };
-            var list = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Últimas ventas de prueba confirmadas" };
-            foreach (var receipt in receipts)
-                list.Items.Add($"{receipt.AtUtc.LocalDateTime:g} · {receipt.SaleId.ToString("N")[..8]} · Total {receipt.Total.ToString("C2", culture)} · Cambio {receipt.Change.ToString("C2", culture)}");
-            dialog.Controls.Add(list);
+            using var dialog = new ReceiptHistoryDialog(service, refundService, currentToken);
             dialog.ShowDialog(this);
-            status.Text = $"{receipts.Count} ventas de entrenamiento consultadas.";
+            status.Text = "Historial de ventas y devoluciones de entrenamiento consultado.";
+            await Task.CompletedTask;
         });
     }
 

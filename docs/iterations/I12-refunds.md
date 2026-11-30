@@ -1,0 +1,3 @@
+# I12 — Devolución compensatoria de entrenamiento
+
+Devolución total en efectivo, mismo usuario autorizado (Owner/Manager), mismo dispositivo y turno original abierto. No modifica la venta original. Motivo obligatorio, elección explícita de reingreso solo si toda mercancía es revendible; sin reingreso para producto no revendible. Reingreso usa movimientos originales de salida y comprueba versión de producto; si cambió, no reingresa automáticamente. Importe original, efectivo disponible, ID idempotente y una devolución total por venta, evento persistente separado y movimientos/outbox de stock, todo en una transacción. No hay devolución parcial, cambio de turno, aprobación delegada, reversión bancaria ni nota de crédito fiscal. Solo datos sintéticos.
