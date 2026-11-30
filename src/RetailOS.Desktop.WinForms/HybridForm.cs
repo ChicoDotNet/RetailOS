@@ -16,11 +16,12 @@ internal sealed class HybridForm : Form, IPriceQuoteView
     private readonly PriceQuotePresenter presenter;
     private readonly Button reload = new() { Text = "Recargar referencia", Dock = DockStyle.Bottom, Height = 44, Enabled = false };
     private readonly PosPanel pos = new();
+    private readonly HardwarePanel hardware = new();
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
 
     public HybridForm()
     {
-        Text = "RetailOS · Herramientas de escritorio · I09";
+        Text = "RetailOS · Herramientas de escritorio · I10";
         MinimumSize = new Size(600, 460);
         Size = new Size(1000, 720);
         StartPosition = FormStartPosition.CenterScreen;
@@ -52,7 +53,9 @@ internal sealed class HybridForm : Form, IPriceQuoteView
         webPage.Controls.Add(web); webPage.Controls.Add(webStatus); webPage.Controls.Add(reload);
         var posPage = new TabPage("Punto de venta · Demo");
         posPage.Controls.Add(pos);
-        tabs.TabPages.Add(pricePage); tabs.TabPages.Add(webPage); tabs.TabPages.Add(posPage);
+        var hardwarePage = new TabPage("Hardware · Diagnóstico");
+        hardwarePage.Controls.Add(hardware);
+        tabs.TabPages.Add(pricePage); tabs.TabPages.Add(webPage); tabs.TabPages.Add(posPage); tabs.TabPages.Add(hardwarePage);
         tabs.SelectedIndexChanged += (_, _) => AcceptButton = tabs.SelectedIndex == 0 ? calculate : null;
         Controls.Add(tabs);
         presenter = new PriceQuotePresenter(this);
@@ -60,7 +63,7 @@ internal sealed class HybridForm : Form, IPriceQuoteView
         Shown += async (_, _) => await InitializeWebAsync();
         FormClosing += (_, args) =>
         {
-            if (pos.IsBusy) { args.Cancel = true; return; }
+            if (pos.IsBusy || hardware.IsBusy) { hardware.CancelRead(); args.Cancel = true; return; }
             if (pos.HasWork && MessageBox.Show(this, "Los carritos de demostración en memoria se descartarán. ¿Cerrar?",
                 "RetailOS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 args.Cancel = true;
