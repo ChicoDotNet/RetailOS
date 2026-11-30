@@ -231,7 +231,45 @@ internal static class InventoryModel
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.InvoiceId, x.PaidAtUtc });
             b.HasOne<SupplierInvoiceRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.InvoiceId }).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<SupplierReturnRow>(b =>
+        {
+            b.ToTable("SupplierReturns");
+            b.HasKey(x => new { x.TenantId, x.BranchId, x.Id });
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.BranchId).HasColumnType("TEXT");
+            b.Property(x => x.Id).HasColumnType("TEXT");
+            b.Property(x => x.SupplierId).HasColumnType("TEXT");
+            b.Property(x => x.ProductId).HasColumnType("TEXT");
+            b.Property(x => x.ProductVersion).HasColumnType("INTEGER");
+            b.Property(x => x.PurchaseReceiptId).HasColumnType("TEXT");
+            b.Property(x => x.Quantity).HasColumnType("TEXT");
+            b.Property(x => x.Reason).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.ActorId).HasColumnType("TEXT");
+            b.Property(x => x.OccurredAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.SupplierId });
+            b.HasIndex(x => new { x.TenantId, x.ProductId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.PurchaseReceiptId, x.ProductId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.ProductId, x.OccurredAtUtc });
+            b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Catalog.CatalogProductRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PurchaseReceiptRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.PurchaseReceiptId }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
+}
+
+internal sealed class SupplierReturnRow
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid Id { get; set; }
+    public Guid SupplierId { get; set; }
+    public Guid ProductId { get; set; }
+    public int ProductVersion { get; set; }
+    public Guid PurchaseReceiptId { get; set; }
+    public decimal Quantity { get; set; }
+    public string Reason { get; set; } = "";
+    public Guid ActorId { get; set; }
+    public DateTimeOffset OccurredAtUtc { get; set; }
 }
 
 internal sealed class SupplierInvoiceRow
