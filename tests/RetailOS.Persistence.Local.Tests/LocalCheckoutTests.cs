@@ -309,5 +309,8 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1.25m, (await inv.GetStockAsync(newToken, product.Product.Id)).Value!.Quantity);
         Assert.AreEqual(235m, (await shifts.CurrentAsync(newToken)).Value!.Expected);
         Assert.AreEqual(1, (await checkout.PendingAsync(newToken)).Count);
+        var shift = (await shifts.CurrentAsync(newToken)).Value!;
+        Assert.AreEqual(CashShiftStatus.Success, (await shifts.CloseAsync(newToken, shift.Id, 235m)).Status);
+        Assert.AreEqual(operation.SaleId, (await checkout.FindReceiptAsync(newToken, operation.SaleId))!.SaleId);
     }
 }
