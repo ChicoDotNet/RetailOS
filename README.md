@@ -2,9 +2,11 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** I12: POS de entrenamiento, inventario y respaldo offline; I12.P1–P4/P6a integrado (201 plantillas); I12.P4b/c y P5a–d integrados; P5e–g integrados (f/g parciales); candidato I13 MultiCaja local: registro, turnos separados y consulta consolidada. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I12: POS de entrenamiento, inventario y respaldo offline; I12.P1–P4/P6a integrado (201 plantillas); I12.P4b/c y P5a–d integrados; I13a–d integrados; I13e/f integrado en dev (QA LAN físico pendiente); candidato I14a–c: proveedores alternativos, cuentas por pagar y devoluciones a proveedor. I12 P5f/g sigue parcial. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
+- [I14 — Compras avanzadas y cuentas por pagar](docs/iterations/I14-advanced-purchasing.md)
+- [Operación del servicio local de sucursal](docs/operations/branch-service.md)
 - [I13 — MultiCaja local y siguientes fases](docs/iterations/I13-multicaja.md)
 - [I12.P5e–g — Consumo de plugins y distribución](docs/iterations/I12-plugin-consumption.md)
 - [I12.P5 — Paquetes declarativos firmados y preparación ClickOnce](docs/iterations/I12-package-distribution.md)
