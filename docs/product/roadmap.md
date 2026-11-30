@@ -122,3 +122,6 @@ P4b/c: CI de corrección 3fa7779 verde; PR #32 pendiente de integración. P5a co
 
 ### Seguimiento I12.P5e–g
 PR #32 integrado a dev 06c4ba4, CI 46364272795 success; P5a–d validados. P5e fuente integrada, autorización e importación coherente: CI 46364609097 success. P5f transporte HTTPS, identidad y configuración pública en código, falta canal real y rotación/revocación/recuperación. P5g script candidato dotnet-mage con launcher y firma por certificado local, no ejecutado con certificado ni validación de instalación. I12 permanece abierta; 11/48 recorridas, 37 por cerrar. Priorizar pruebas reales del instalador, continuidad de confianza, catálogo P6b y luego MultiCaja.
+
+### I13 en paralelo con I12 (decisión PO)
+I12 permanece abierta por aceptación piloto y P5f/g externos; no bloquear I13. I13a registro lógico y migración, I13b sesión por caja y UI, I13c separación de turnos/ventas con inventario común, I13d consulta consolidada autorizada: candidatos en código. I13e servicio local autenticado y transporte LAN sin compartir SQLite, I13f enrolamiento por terminal y operación concurrente/reconexión/QA, pendientes. No contar I13 completa por implementar cajas lógicas. I01–I11 recorridas, I12 e I13 abiertas, I14–I48 posteriores (35); 37 principales por cerrar. Marketplace multicomercio diferido.
