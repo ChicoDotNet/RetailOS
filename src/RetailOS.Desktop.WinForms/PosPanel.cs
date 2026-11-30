@@ -199,7 +199,7 @@ internal sealed class PosPanel : UserControl
         try { await action(); }
         catch (Exception ex)
         {
-            if (!IsDisposed) status.Text = "No se pudo confirmar la operación local. Revisa la configuración y reintenta.";
+            if (!IsDisposed) status.Text = "No se pudo confirmar la operación. Revisa la conexión o configuración y reintenta.";
             System.Diagnostics.Trace.TraceWarning("RetailOS POS operation failed: {0}", ex.GetType().Name);
         }
         finally
@@ -326,8 +326,8 @@ internal sealed class PosPanel : UserControl
             token = session.Token;
             canRefund = false;
             lists.DataSource = available.Value?.ToArray();
-            registerCode.Text = stored.Credential.RegisterId.ToString("N")[..8].ToUpperInvariant();
-            sessionLabel.Text = $"{session.Username} · {session.Branch} · Caja {registerCode.Text} · Sucursal";
+            var remoteRegister = stored.Credential.RegisterId.ToString("N")[..8].ToUpperInvariant();
+            sessionLabel.Text = $"{session.Username} · {session.Branch} · Caja {remoteRegister} · Sucursal";
             if (lists.SelectedItem is PriceListInfo list)
                 Apply(await pos.OpenAsync(list.Id), "Caja remota de entrenamiento lista.");
             else status.Text = "No hay listas de precios disponibles en la sucursal.";
@@ -362,7 +362,7 @@ internal sealed class PosPanel : UserControl
         branchClient?.Dispose();
         branchClient = null;
         token = null; pos = null; posBackend = null; checkoutBackend = null; shiftClient = null;
-        shifts = null; checkout = null; refunds = null; canRefund = false; snapshot = null; prices = null; catalog = null;
+        identity = null; shifts = null; checkout = null; refunds = null; canRefund = false; snapshot = null; prices = null; catalog = null;
         if (IsDisposed) return;
         lines.Rows.Clear(); matches.DataSource = null; lists.DataSource = null; held.DataSource = null;
         total.Text = "$0.00"; approval.Text = "Sin sesión"; sessionLabel.Text = "Sin sesión";
