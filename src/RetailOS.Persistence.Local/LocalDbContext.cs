@@ -68,6 +68,14 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.Acknowledged, x.Sequence });
             b.HasOne<MovementRow>().WithOne().HasForeignKey<OutboxRow>(x => new { x.TenantId, x.BranchId, x.MovementId }).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<RetailOS.Persistence.Local.Plugins.IndustrySelectionRow>(b =>
+        {
+            b.ToTable("IndustrySelections");
+            b.HasKey(x => new { x.TenantId, x.BranchId });
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.BranchId).HasColumnType("TEXT");
+            b.Property(x => x.ModuleIdsJson).IsRequired().HasColumnType("TEXT");
+        });
         CatalogModel.Configure(modelBuilder);
         Pricing.PriceModel.Configure(modelBuilder);
         InventoryModel.Configure(modelBuilder);

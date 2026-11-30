@@ -2,7 +2,7 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** I07 candidato: escritorio híbrido, identidad local y catálogo; sin aplicación de caja todavía. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I12: POS de entrenamiento, inventario y respaldo offline; candidato I12.P1–P4 con giros comerciales gratuitos y catálogo maestro. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
 - [Visión, alcance y negocio](docs/product/vision.md)
@@ -12,6 +12,7 @@ Plataforma de operación comercial para México: POS offline-first, administraci
 - [ASBN TDD, Git y calidad](docs/engineering/delivery.md)
 - [Roadmap I00–I48](docs/product/roadmap.md)
 - [Sprint 0 y decisiones pendientes](docs/iterations/I00.md)
+- [I12.P1–P4 — Plugins gratuitos y catálogo maestro](docs/iterations/I12-plugins-foundation.md)
 - [I11 — Compras e inventario](docs/iterations/I11.md)
 - [I09 — Punto de venta demo](docs/iterations/I09.md)
 - [I08 — Precios e importación](docs/iterations/I08.md)

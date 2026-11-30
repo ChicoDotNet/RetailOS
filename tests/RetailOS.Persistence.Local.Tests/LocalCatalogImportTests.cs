@@ -79,6 +79,19 @@ public sealed class LocalCatalogImportTests
     }
 
     [TestMethod]
+    public async Task GenericTemplateSkuDoesNotCreateFakeBarcodeOrOverwriteExistingPrice()
+    {
+        var (_, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("MX.GENERIC.LEMON", "Limón", "Frutería", "kg", 15m, 25m, false);
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, draft.Code)).Value!.Single();
+        Assert.AreEqual(0, product.Product.Barcodes.Count);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.CreateQuickAsync(token, draft with { SalePrice = 30m })).Status);
+        var list = (await prices.ListsAsync(token)).Value!.Single();
+        Assert.AreEqual(25m, (await prices.QuoteAsync(token, product.Product.Id, list.Id, 1m)).Value!.UnitPrice);
+    }
+
+    [TestMethod]
     public async Task QuickProductRejectsInvalidAndUnauthorizedRequestsWithoutCreatingList()
     {
         var (identity, token, catalog, prices, import, _) = await Setup(false);
