@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
@@ -42,43 +41,37 @@ builder.Services.AddSingleton(new CatalogService(identity, new LocalCatalogRepos
 builder.Services.AddSingleton(new PriceBookService(identity, new LocalPriceBook(store)));
 builder.Services.AddSingleton(new CashShiftService(identity, new LocalCashShifts(store)));
 builder.Services.AddSingleton(new CheckoutService(identity, new LocalCheckout(store)));
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("pairing", policy =>
-    {
-        policy.Window = TimeSpan.FromMinutes(1);
-        policy.PermitLimit = 10;
-        policy.QueueLimit = 0;
-        policy.AutoReplenishment = true;
-    });
-    options.AddFixedWindowLimiter("login", policy =>
-    {
-        policy.Window = TimeSpan.FromMinutes(1);
-        policy.PermitLimit = 30;
-        policy.QueueLimit = 0;
-        policy.AutoReplenishment = true;
-    });
-});
 
+var pairingLimiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+{
+    Window = TimeSpan.FromMinutes(1), PermitLimit = 10, QueueLimit = 0, AutoReplenishment = true
+});
+var loginLimiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+{
+    Window = TimeSpan.FromMinutes(1), PermitLimit = 30, QueueLimit = 0, AutoReplenishment = true
+});
 var app = builder.Build();
-app.UseRateLimiter();
+app.Lifetime.ApplicationStopping.Register(() => { pairingLimiter.Dispose(); loginLimiter.Dispose(); });
 app.MapGet("/health", () => Results.Ok(new { status = "ok", schema = 1 }));
 
 app.MapPost("/api/v1/pair/redeem", async (PairingRequest request, ILocalTerminalEnrollment terminals, CancellationToken ct) =>
 {
+    using var lease = await pairingLimiter.AcquireAsync(1, ct);
+    if (!lease.IsAcquired) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
     var credential = await terminals.RedeemTerminalPairingAsync(request.Code, ct);
     return credential is null ? Results.Unauthorized() : Results.Ok(credential);
-}).RequireRateLimiting("pairing");
+});
 
 app.MapPost("/api/v1/session/login", async (HttpRequest request, LoginRequest body, BranchAccessService access, CancellationToken ct) =>
 {
+    using var lease = await loginLimiter.AcquireAsync(1, ct);
+    if (!lease.IsAcquired) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
     if (!TerminalHeaders(request, out var terminalId, out var terminalSecret)) return Results.Unauthorized();
     var login = await access.LoginAsync(terminalId, terminalSecret, body.Username, body.Password, ct);
     return login.Status == LoginStatus.Success && login.Session is { } session
         ? Results.Ok(new SessionResponse(session.Token, session.Username, session.Role.ToString(), session.ExpiresAt, session.Installation.Branch))
         : Results.Unauthorized();
-}).RequireRateLimiting("login");
+});
 
 app.MapGet("/api/v1/catalog/search", async (HttpRequest request, string? q, CatalogService catalog, BranchAccessService access, CancellationToken ct) =>
 {
