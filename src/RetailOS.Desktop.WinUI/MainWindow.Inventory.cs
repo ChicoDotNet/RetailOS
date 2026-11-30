@@ -89,6 +89,7 @@ public sealed partial class MainWindow
         inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store));
         supplierPayables = new SupplierPayableService(identity, new LocalSupplierPayables(store));
         sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        procurement = new ProcurementService(identity, new LocalProcurement(store));
         return inventory;
     }
 

@@ -190,6 +190,35 @@
          <TextBox x:Name="PurchaseIncrementInput" Header="Incremento de compra" Text="1" InputScope="Number"/>
          <Button Content="Calcular sugerencia de compra" Click="ReplenishmentCalculate_Click"/>
          <TextBlock x:Name="ReplenishmentSummary" TextWrapping="Wrap"/>
+         <TextBlock Text="Proveedores asociados al producto" FontWeight="SemiBold"/>
+         <TextBlock Text="Usa el SKU y el proveedor del formulario anterior. La asociación no requiere cotización." TextWrapping="Wrap"/>
+         <TextBox x:Name="ProcurementSupplierSku" Header="Código del producto en catálogo del proveedor (opcional)" MaxLength="100"/>
+         <Button Content="Asociar proveedor" Click="ProcurementLink_Click"/>
+         <Button Content="Consultar proveedores asociados" Click="ProcurementLinks_Click"/>
+         <ListView x:Name="ProcurementLinksList" MaxHeight="200" SelectionMode="Multiple" DisplayMemberPath="Label" AutomationProperties.Name="Seleccionar proveedores destinatarios"/>
+         <TextBlock Text="Solicitud interna / cotización" FontWeight="SemiBold"/>
+         <TextBlock Text="Selecciona uno o varios proveedores asociados. Se prepara una solicitud de un producto; no se enviará automáticamente." TextWrapping="Wrap"/>
+         <TextBox x:Name="ProcurementQty" Header="Cantidad en unidad de compra" Text="1" InputScope="Number"/>
+         <TextBox x:Name="ProcurementDeadline" Header="Fecha límite de respuesta (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="ProcurementPurpose" Header="Motivo de compra" MaxLength="250"/>
+         <Button Content="Crear borrador de solicitud" Click="ProcurementCreate_Click"/>
+         <Button Content="Consultar solicitudes del producto" Click="ProcurementList_Click"/>
+         <ListView x:Name="ProcurementRequestsList" MaxHeight="200" DisplayMemberPath="Label" SelectionChanged="ProcurementSelection_Changed"/>
+         <TextBlock x:Name="ProcurementDetails" TextWrapping="Wrap"/>
+         <TextBox x:Name="ProcurementReason" Header="Motivo de transición" MaxLength="250"/>
+         <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Liberar" Click="ProcurementRelease_Click"/>
+          <Button Content="Cerrar" Click="ProcurementClose_Click"/>
+          <Button Content="Cancelar" Click="ProcurementCancel_Click"/>
+         </StackPanel>
+         <Button Content="Copiar solicitud para envío manual" Click="ProcurementCopy_Click"/>
+         <TextBlock Text="Respuestas a la solicitud" FontWeight="SemiBold"/>
+         <TextBlock Text="Registra la cotización en el formulario anterior, consulta su historial y selecciona la respuesta. Luego selecciona la solicitud liberada." TextWrapping="Wrap"/>
+         <Button Content="Vincular cotización seleccionada a solicitud" Click="ProcurementAttach_Click"/>
+         <Button Content="Comparar respuestas elegibles a la solicitud" Click="ProcurementCompare_Click"/>
+         <Button Content="Consultar historial de respuestas vinculadas" Click="ProcurementReplyHistory_Click"/>
+         <ListView x:Name="ProcurementRepliesList" MaxHeight="200" DisplayMemberPath="Label" AutomationProperties.Name="Respuestas comparables de la solicitud"/>
+         <TextBlock x:Name="ProcurementReplySummary" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">

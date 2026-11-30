@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private void ResetSourcingWorkspace()
     {
         pendingOffer = null;
+        ResetProcurementWorkspace();
         SourcingList.ItemsSource = null; SourcingSupplier.ItemsSource = null;
         SourcingSku.Text = SourcingReference.Text = SourcingCost.Text = SourcingFrom.Text = SourcingUntil.Text = SourcingDate.Text = "";
         SourcingMinimum.Text = SourcingQuantity.Text = "1"; SourcingLeadDays.Text = "0";

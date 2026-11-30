@@ -20,3 +20,6 @@ Posición = existencia de almacén principal + pedido pendiente compatible. Si a
 5. Confirmar que consultar/retirar/cotizar/sugerir no modifica stock, caja ni deuda. Verificar persistencia tras reiniciar; QA físico WinUI sigue pendiente.
 ## Siguiente
 CI final, corregir y squash a dev si cumple. I14 pendiente: asociación independiente de ofertas, solicitud y cotización formal, devolución compensatoria, conciliación multi-recibo, gastos/evaluación/CFDI. I15 costeo PEPS/promedio; I12 distribución y I13 LAN siguen abiertas. 
+
+## Cierre posterior PR #38
+HEAD 4ca747e7 CI 46379161203/46379125706 success; squash dev 813d7134d2a87b104edf1273be212c9d53f93343, CI 46383866174 success. I14g–j integrados. Siguiente [I14k/l](I14-procurement-requests.md).
