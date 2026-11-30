@@ -50,8 +50,12 @@ public sealed class AddSupplierProductTerms : Migration
             table.ForeignKey("FK_SupplierCostHistory_Suppliers", x => new { x.TenantId, x.SupplierId }, "Suppliers", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Restrict);
             table.ForeignKey("FK_SupplierCostHistory_CatalogProducts", x => new { x.TenantId, x.ProductId }, "CatalogProducts", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Restrict);
         });
+        m.CreateIndex("IX_SupplierProductTerms_TenantId_ProductId", "SupplierProductTerms",
+            new[] { "TenantId", "ProductId" });
         m.CreateIndex("IX_SupplierProductTerms_ProductPreferred", "SupplierProductTerms",
             new[] { "TenantId", "ProductId", "Preferred" }, unique: true, filter: "Preferred = 1 AND Active = 1");
+        m.CreateIndex("IX_SupplierCostHistory_TenantId_ProductId", "SupplierCostHistory",
+            new[] { "TenantId", "ProductId" });
         m.CreateIndex("IX_SupplierCostHistory_RelationTime", "SupplierCostHistory",
             new[] { "TenantId", "SupplierId", "ProductId", "ChangedAtUtc" });
     }
@@ -86,6 +90,7 @@ internal static class AdvancedPurchasingTermsMigrationModel
             b.Property<Guid>("UpdatedBy").HasColumnType("TEXT");
             b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("TEXT");
             b.HasKey("TenantId", "SupplierId", "ProductId");
+            b.HasIndex("TenantId", "ProductId");
             b.HasIndex("TenantId", "ProductId", "Preferred").IsUnique().HasFilter("Preferred = 1 AND Active = 1");
             b.ToTable("SupplierProductTerms");
         });
@@ -103,6 +108,7 @@ internal static class AdvancedPurchasingTermsMigrationModel
             b.Property<Guid>("ActorId").HasColumnType("TEXT");
             b.Property<DateTimeOffset>("ChangedAtUtc").HasColumnType("TEXT");
             b.HasKey("Sequence");
+            b.HasIndex("TenantId", "ProductId");
             b.HasIndex("TenantId", "SupplierId", "ProductId", "ChangedAtUtc");
             b.ToTable("SupplierCostHistory");
         });

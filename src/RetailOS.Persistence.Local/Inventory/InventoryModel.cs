@@ -162,6 +162,7 @@ internal static class InventoryModel
             b.Property(x => x.Version).HasColumnType("INTEGER").IsConcurrencyToken();
             b.Property(x => x.UpdatedBy).HasColumnType("TEXT");
             b.Property(x => x.UpdatedAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.ProductId });
             b.HasIndex(x => new { x.TenantId, x.ProductId, x.Preferred }).IsUnique()
                 .HasFilter("Preferred = 1 AND Active = 1");
             b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
@@ -182,6 +183,7 @@ internal static class InventoryModel
             b.Property(x => x.Preferred).HasColumnType("INTEGER");
             b.Property(x => x.ActorId).HasColumnType("TEXT");
             b.Property(x => x.ChangedAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.ProductId });
             b.HasIndex(x => new { x.TenantId, x.SupplierId, x.ProductId, x.ChangedAtUtc });
             b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Catalog.CatalogProductRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).OnDelete(DeleteBehavior.Restrict);
