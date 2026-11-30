@@ -8,12 +8,13 @@ namespace RetailOS.Application.Inventory;
 public sealed record SupplierDraft(string Name, string? TaxId = null, string? Phone = null, string? Email = null);
 public sealed record SupplierInfo(Guid Id, string Name, string? TaxId, string? Phone, string? Email, bool Active);
 public sealed record PurchaseOrderLineDraft(Guid ProductId, int ProductVersion, decimal Quantity, decimal UnitCostPerPurchaseUnit);
-public sealed record PurchaseOrderDraft(Guid SupplierId, IReadOnlyList<PurchaseOrderLineDraft> Lines);
+public sealed record PurchaseOrderDraft(Guid SupplierId, IReadOnlyList<PurchaseOrderLineDraft> Lines, Guid? OrderId = null);
 public sealed record PurchaseOrderLineInfo(Guid Id, Guid ProductId, string Sku, string ProductName, int ProductVersion,
     string PurchaseUnit, decimal PurchaseFactorToStock, decimal OrderedQuantity, decimal ReceivedQuantity,
     decimal UnitCostPerPurchaseUnit);
 public sealed record PurchaseOrderInfo(Guid Id, string Number, Guid SupplierId, string SupplierName,
-    PurchaseOrderStatus Status, IReadOnlyList<PurchaseOrderLineInfo> Lines, DateTimeOffset CreatedAtUtc);
+    PurchaseOrderStatus Status, IReadOnlyList<PurchaseOrderLineInfo> Lines, DateTimeOffset CreatedAtUtc,
+    string? CancellationReason = null, Guid? CancelledBy = null, DateTimeOffset? CancelledAtUtc = null);
 public sealed record ReceiptLineDraft(Guid OrderLineId, decimal Quantity);
 public sealed record ReceiptCommand(Guid ReceiptId, Guid OrderId, IReadOnlyList<ReceiptLineDraft> Lines, DateTimeOffset ReceivedAtUtc);
 public sealed record StockAdjustmentDraft(Guid MovementId, Guid ProductId, int ProductVersion,
@@ -34,6 +35,8 @@ public interface IInventoryPurchasingRepository
     Task<IReadOnlyList<SupplierInfo>> ListSuppliersAsync(Guid tenantId, CancellationToken ct = default);
     /// <summary>Creates a purchase order for the authorized branch with validated product versions.</summary>
     Task<InventoryResult<PurchaseOrderInfo>> CreateOrderAsync(CatalogActor actor, Guid branchId, PurchaseOrderDraft draft, CancellationToken ct = default);
+    /// <summary>Cancels an unreceived order in the authenticated branch and records its actor and reason.</summary>
+    Task<InventoryResult<PurchaseOrderInfo>> CancelOrderAsync(CatalogActor actor, Guid branchId, Guid orderId, string reason, CancellationToken ct = default);
     /// <summary>Lists purchase orders in the branch.</summary>
     Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default);
     /// <summary>Records a purchase receipt and corresponding stock movements, using the receipt identifier to prevent duplication.</summary>

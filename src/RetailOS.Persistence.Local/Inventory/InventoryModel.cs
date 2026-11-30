@@ -50,6 +50,10 @@ internal static class InventoryModel
             b.Property(x => x.CreatedBy).HasColumnType("TEXT");
             b.Property(x => x.CreatedAtUtc).HasColumnType("TEXT");
             b.Property(x => x.UpdatedAtUtc).HasColumnType("TEXT");
+            b.Property(x => x.RequestHash).HasColumnType("TEXT");
+            b.Property(x => x.CancellationReason).HasColumnType("TEXT");
+            b.Property(x => x.CancelledBy).HasColumnType("TEXT");
+            b.Property(x => x.CancelledAtUtc).HasColumnType("TEXT");
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.Number }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.SupplierId });
             b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
@@ -181,6 +185,10 @@ internal sealed class PurchaseOrderRow
     public Guid CreatedBy { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+    public string? RequestHash { get; set; }
+    public string? CancellationReason { get; set; }
+    public Guid? CancelledBy { get; set; }
+    public DateTimeOffset? CancelledAtUtc { get; set; }
 }
 internal sealed class PurchaseOrderLineRow
 {
