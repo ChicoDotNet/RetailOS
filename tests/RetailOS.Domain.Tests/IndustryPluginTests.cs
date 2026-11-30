@@ -55,4 +55,14 @@ public sealed class IndustryPluginTests
         var seeds = (IList<MasterProductTemplate>)MexicanIndustryCatalog.SelectProducts(["grocery"]);
         Assert.ThrowsException<NotSupportedException>(() => seeds.Clear());
     }
+    /// <summary>Verifies that the priority industries provide a broad generic assortment with unique stable identifiers.</summary>
+    [TestMethod]
+    public void PriorityIndustriesProvideExpandedUniqueTemplates()
+    {
+        var catalog = MexicanIndustryCatalog.SelectProducts(["butchery", "dairy", "grocery", "produce", "stationery"]);
+        Assert.AreEqual(201, catalog.Count);
+        Assert.AreEqual(catalog.Count, catalog.Select(x => x.Id).Distinct().Count());
+        Assert.IsTrue(catalog.All(x => x.Id.StartsWith("mx.generic.", StringComparison.Ordinal) && x.Id.Length <= 64));
+        Assert.IsTrue(catalog.All(x => x.Unit is "kg" or "pza"));
+    }
 }
