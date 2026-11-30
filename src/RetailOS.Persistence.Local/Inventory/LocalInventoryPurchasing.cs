@@ -288,7 +288,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         });
     }
 
-    private static async Task<WarehouseRow> EnsureWarehouseAsync(LocalDbContext db, Guid tenantId, Guid branchId, CancellationToken ct)
+    internal static async Task<WarehouseRow> EnsureWarehouseAsync(LocalDbContext db, Guid tenantId, Guid branchId, CancellationToken ct)
     {
         var warehouse = await db.Warehouses.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.BranchId == branchId && x.IsDefault, ct);
         if (warehouse is not null) return warehouse;

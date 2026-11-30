@@ -1,19 +1,25 @@
 using RetailOS.Application.Identity;
 using RetailOS.Domain.Catalog;
+using RetailOS.Contracts.Inventory;
 
 namespace RetailOS.Application.Catalog;
 
-public sealed record QuickProductDraft(string Code, string Name, string Department, string Unit, decimal Cost, decimal SalePrice, bool CodeIsBarcode = true);
+public sealed record QuickProductDraft(string Code, string Name, string Department, string Unit, decimal Cost, decimal SalePrice, bool CodeIsBarcode = true, decimal? OpeningQuantity = null);
 
 public sealed record ImportResult(CatalogStatus Status, int Created, IReadOnlyList<CsvIssue> Issues);
 
 public interface ICatalogImportRepository
 {
+    /// <summary>Creates new retail products and prices without replacing existing codes.</summary>
     Task<ImportResult> ImportRetailAsync(CatalogActor actor, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default);
+    /// <summary>Creates new retail products in the selected price list.</summary>
     Task<ImportResult> ImportNewAsync(CatalogActor actor, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default);
+    /// <summary>Creates a single product, its retail price and positive opening stock atomically in the authenticated branch.</summary>
+    Task<ImportResult> ImportRetailOpeningAsync(CatalogActor actor, BranchScope scope, CsvPreview preview, decimal quantity, decimal minimumMargin, CancellationToken ct = default);
 }
 public sealed class CatalogImportService(ILocalIdentity identity, ICatalogImportRepository repository)
 {
+    /// <summary>Validates and creates a new product with its retail price and optional opening stock; existing products are never overwritten.</summary>
     public async Task<ImportResult> CreateQuickAsync(string token, QuickProductDraft draft, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);
@@ -21,15 +27,26 @@ public sealed class CatalogImportService(ILocalIdentity identity, ICatalogImport
         if (draft is null || string.IsNullOrWhiteSpace(draft.Name) || draft.Name.Trim().Length > 200 ||
             string.IsNullOrWhiteSpace(draft.Department) || draft.Department.Trim().Length > 100 ||
             draft.Unit is not ("pza" or "kg" or "l" or "m") || draft.Cost < 0 ||
+            draft.OpeningQuantity is < 0m ||
+            (draft.Unit == "pza" && draft.OpeningQuantity is decimal pieces && decimal.Truncate(pieces) != pieces) ||
             draft.SalePrice <= 0 || decimal.Round(draft.SalePrice, 2) != draft.SalePrice)
-            return new(CatalogStatus.Invalid, 0, [new(1, "Revisa código, nombre, departamento, unidad, costo y precio positivo.")]);
+            return new(CatalogStatus.Invalid, 0, [new(1, "Revisa código, nombre, departamento, unidad, costo, precio positivo y existencia inicial válida.")]);
         string code;
         try { code = CatalogProduct.NormalizeCode(draft.Code); }
         catch (ArgumentException) { return new(CatalogStatus.Invalid, 0, [new(1, "Código inválido.")]); }
         var row = new CsvProductRow(1, code, draft.Name.Trim(), draft.Department.Trim(), draft.Unit, draft.CodeIsBarcode ? code : null, draft.Cost, draft.SalePrice);
-        return await repository.ImportRetailAsync(new(session.Installation.Scope.TenantId, session.UserId), new([row], []), .30m, ct);
+        var actor = new CatalogActor(session.Installation.Scope.TenantId, session.UserId);
+        if (draft.OpeningQuantity is > 0m)
+        {
+            var stockSession = await identity.AuthorizeAsync(token, LocalPermission.RecordInventory, ct);
+            if (stockSession is null || stockSession.Installation.Scope != session.Installation.Scope || stockSession.UserId != session.UserId)
+                return new(CatalogStatus.Denied, 0, []);
+            return await repository.ImportRetailOpeningAsync(actor, session.Installation.Scope, new([row], []), draft.OpeningQuantity.Value, .30m, ct);
+        }
+        return await repository.ImportRetailAsync(actor, new([row], []), .30m, ct);
     }
 
+    /// <summary>Validates CSV and imports new products and prices into an authorized tenant's price list.</summary>
     public async Task<ImportResult> ImportNewAsync(string token, Guid priceListId, string csv, decimal minimumMargin, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);

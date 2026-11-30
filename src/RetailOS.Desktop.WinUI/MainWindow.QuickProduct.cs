@@ -10,11 +10,12 @@ public sealed partial class MainWindow
     {
         if (!catalogCanEdit || catalogBusy) return;
         decimal cost, salePrice;
-        try { cost = PriceNumber(QuickCost.Text); salePrice = PriceNumber(QuickSalePrice.Text); }
+        decimal? opening = null;
+        try { cost = PriceNumber(QuickCost.Text); salePrice = PriceNumber(QuickSalePrice.Text); if (!string.IsNullOrWhiteSpace(QuickOpening.Text)) opening = PriceNumber(QuickOpening.Text); }
         catch (ArgumentException)
-        { ShowQuickFeedback(InfoBarSeverity.Warning, "Revisa el costo y precio netos."); return; }
+        { ShowQuickFeedback(InfoBarSeverity.Warning, "Revisa costo, precio y existencia inicial."); return; }
         var draft = new QuickProductDraft(QuickCode.Text, QuickName.Text, QuickDepartment.Text,
-            QuickUnit.SelectedIndex switch { 1 => "kg", 2 => "l", 3 => "m", _ => "pza" }, cost, salePrice, QuickCodeIsBarcode.IsChecked == true);
+            QuickUnit.SelectedIndex switch { 1 => "kg", 2 => "l", 3 => "m", _ => "pza" }, cost, salePrice, QuickCodeIsBarcode.IsChecked == true, opening);
         await RunCatalogAsync(async (service, token) =>
         {
             if (catalogImport is null) { ShowQuickFeedback(InfoBarSeverity.Error, "El catálogo local no está disponible."); return; }
@@ -29,9 +30,9 @@ public sealed partial class MainWindow
                     return;
                 }
                 CatalogQuery.Text = draft.Code;
-                QuickCode.Text = QuickName.Text = QuickCost.Text = QuickSalePrice.Text = "";
+                QuickCode.Text = QuickName.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = "";
                 QuickCodeIsBarcode.IsChecked = true;
-                ShowQuickFeedback(InfoBarSeverity.Success, "Producto y precio guardados en Menudeo. Margen mínimo inicial: 30%. Registra existencias por separado.");
+                ShowQuickFeedback(InfoBarSeverity.Success, draft.OpeningQuantity is > 0 ? "Producto, precio e inventario inicial registrados. Margen mínimo: 30%." : "Producto y precio guardados en Menudeo. Sin existencia inicial. Margen mínimo: 30%.");
                 await RefreshCatalogAsync(service, token);
                 await RefreshPriceListsAsync(token);
             }
