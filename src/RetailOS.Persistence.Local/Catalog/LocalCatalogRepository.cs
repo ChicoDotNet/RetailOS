@@ -83,7 +83,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
         foreach (var code in codes.Except(previous.Select(x => x.Code), StringComparer.Ordinal))
             db.CatalogCodes.Add(new CatalogCodeRow { TenantId = tenant, ProductId = product.Id, Code = code, IsBarcode = product.Barcodes.Contains(code, StringComparer.Ordinal) });
 
-        var entry = new ProductEntry(product, row.Version, active);
+        var entry = new ProductEntry(product, row.Version, active, row.MasterTemplateId);
         db.CatalogHistory.Add(new CatalogHistoryRow
         {
             TenantId = tenant, ProductId = product.Id, Version = row.Version, ActorId = actor.UserId,
@@ -102,7 +102,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
         var code = query.Trim().ToUpperInvariant();
         var items = db.CatalogProducts.AsNoTracking().Where(x => x.TenantId == tenantId && (includeInactive || x.Active));
         if (code.Length != 0)
-            items = items.Where(x => x.NameSearch.Contains(folded) || x.Sku.Contains(code) ||
+            items = items.Where(x => x.NameSearch.Contains(folded) || x.Sku.Contains(code) || x.MasterTemplateId == query.Trim() ||
                 db.CatalogCodes.Any(c => c.TenantId == tenantId && c.ProductId == x.Id && c.Code == code));
         var rows = await items.OrderByDescending(x => x.Sku == code ||
                 db.CatalogCodes.Any(c => c.TenantId == tenantId && c.ProductId == x.Id && c.Code == code))
@@ -117,7 +117,7 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
             var product = CatalogProduct.Create(x.Id, x.Sku, x.Name, x.DepartmentId, (ProductKind)x.Kind,
                 UnitOfMeasure.Create(x.StockSymbol, dim, x.StockFactor), UnitOfMeasure.Create(x.PurchaseSymbol, dim, x.PurchaseFactor),
                 UnitOfMeasure.Create(x.SaleSymbol, dim, x.SaleFactor), lookup[x.Id]);
-            return new ProductEntry(product, x.Version, x.Active);
+            return new ProductEntry(product, x.Version, x.Active, x.MasterTemplateId);
         }).ToArray();
     }
 }
