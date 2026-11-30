@@ -47,6 +47,13 @@ public sealed class LocalSupplierReturns(LocalStore store) : ISupplierReturnRepo
                              select r).SingleOrDefaultAsync(ct);
         if (receipt is null) return new(InventoryStatus.Conflict, null);
 
+        var warehouse = await LocalInventoryPurchasing.EnsureWarehouseAsync(db, scope.TenantId, scope.BranchId, ct);
+        var movement = StockMovement.Create(command.ReturnId, command.ProductId, InventoryMovementKind.SupplierReturn,
+            command.Quantity, null, command.ReturnId, command.Reason, actor.UserId, command.OccurredAtUtc);
+        // Check current stock first; no SaveChanges occurs until all receipt constraints are also satisfied.
+        var stockStatus = await LocalInventoryPurchasing.ApplyStockAsync(db, scope, warehouse.Id, movement, ct);
+        if (stockStatus != InventoryStatus.Success) return new(stockStatus, null);
+
         var receivedStock = await db.PurchaseReceiptLines.AsNoTracking()
             .Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId &&
                         x.ReceiptId == command.PurchaseReceiptId && x.ProductId == command.ProductId)
@@ -58,11 +65,6 @@ public sealed class LocalSupplierReturns(LocalStore store) : ISupplierReturnRepo
             .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
         if (checked(returned + command.Quantity) > receivedStock) return new(InventoryStatus.Conflict, null);
 
-        var warehouse = await LocalInventoryPurchasing.EnsureWarehouseAsync(db, scope.TenantId, scope.BranchId, ct);
-        var movement = StockMovement.Create(command.ReturnId, command.ProductId, InventoryMovementKind.SupplierReturn,
-            command.Quantity, null, command.ReturnId, command.Reason, actor.UserId, command.OccurredAtUtc);
-        var stockStatus = await LocalInventoryPurchasing.ApplyStockAsync(db, scope, warehouse.Id, movement, ct);
-        if (stockStatus != InventoryStatus.Success) return new(stockStatus, null);
         LocalInventoryPurchasing.AddMovementEvents(db, scope, warehouse.Id, movement);
 
         var row = new SupplierReturnRow
