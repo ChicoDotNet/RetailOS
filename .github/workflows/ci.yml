@@ -34,6 +34,9 @@ jobs:
       - name: Restore, build, test and coverage
         shell: pwsh
         run: ./scripts/verify.ps1
+      - name: Stage branch service candidate
+        shell: pwsh
+        run: ./scripts/stage-branch-service.ps1 -Version 0.1.0.0
       - name: Smoke test branch service boundary
         shell: pwsh
         run: ./scripts/test-branch-service.ps1
@@ -50,4 +53,5 @@ jobs:
           path: |
             artifacts/test-results
             artifacts/clickonce-stage/0.1.0.0/payload-inventory.json
+            artifacts/branch-service/0.1.0.0/payload-inventory.json
           if-no-files-found: warn
