@@ -1,13 +1,13 @@
 using System.Globalization;
 using RetailOS.Application.Sales;
+using RetailOS.Desktop.WinForms.Branch;
 
 namespace RetailOS.Desktop.WinForms;
 
 /// <summary>Local cash shift training dialog. Never captures a payment or posts a sale.</summary>
 internal sealed class CashShiftDialog : Form
 {
-    private readonly CashShiftService service;
-    private readonly string token;
+    private readonly ICashShiftClient service;
     private readonly CultureInfo culture = CultureInfo.GetCultureInfo("es-MX");
     private readonly Label summary = new() { AutoSize = true, MaximumSize = new Size(580, 0), Text = "Consultando turno…" };
     private readonly Label feedback = new() { AutoSize = true, MaximumSize = new Size(580, 0) };
@@ -28,9 +28,11 @@ internal sealed class CashShiftDialog : Form
     private bool canOpen;
 
     internal CashShiftDialog(CashShiftService service, string token)
+        : this(new LocalCashShiftClient(service, token)) { }
+
+    internal CashShiftDialog(ICashShiftClient service)
     {
         this.service = service;
-        this.token = token;
         Text = "RetailOS · Turno de caja · Entrenamiento I12";
         StartPosition = FormStartPosition.CenterParent;
         MinimumSize = new Size(650, 480);
@@ -88,7 +90,7 @@ internal sealed class CashShiftDialog : Form
     }
     private async Task RefreshAsync()
     {
-        var result = await Task.Run(() => service.CurrentAsync(token));
+        var result = await Task.Run(() => service.CurrentAsync());
         if (result.Status == CashShiftStatus.NotFound)
         {
             current = null; canOpen = true;
@@ -131,7 +133,7 @@ internal sealed class CashShiftDialog : Form
         pendingOpening = value;
         return RunAsync(async () =>
         {
-            var result = await Task.Run(() => service.OpenAsync(token, openingId, value));
+            var result = await Task.Run(() => service.OpenAsync(openingId, value));
             Apply(result);
             if (result.Status is CashShiftStatus.Success or CashShiftStatus.AlreadyRecorded)
             { pendingOpening = null; openingId = Guid.NewGuid(); }
@@ -148,7 +150,7 @@ internal sealed class CashShiftDialog : Form
         var command = pendingMovement ??= new DrawerMovementCommand(Guid.NewGuid(), shift.Id, delta, detail);
         return RunAsync(async () =>
         {
-            var result = await Task.Run(() => service.MoveAsync(token, command));
+            var result = await Task.Run(() => service.MoveAsync(command));
             Apply(result);
             if (result.Status is CashShiftStatus.Success or CashShiftStatus.AlreadyRecorded or CashShiftStatus.Invalid or CashShiftStatus.InsufficientCash)
             {
@@ -165,6 +167,6 @@ internal sealed class CashShiftDialog : Form
         if (MessageBox.Show(this, "El cierre conserva la diferencia entre efectivo esperado y contado. ¿Cerrar este turno de prueba?",
             "Confirmar corte", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         { feedback.Text = "Cierre cancelado."; return Task.CompletedTask; }
-        return RunAsync(async () => Apply(await Task.Run(() => service.CloseAsync(token, shift.Id, value))));
+        return RunAsync(async () => Apply(await Task.Run(() => service.CloseAsync(shift.Id, value))));
     }
 }

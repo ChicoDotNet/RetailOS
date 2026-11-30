@@ -1,14 +1,16 @@
 using System.Globalization;
 using RetailOS.Application.Sales;
+using RetailOS.Application.Branch;
+using RetailOS.Desktop.WinForms.Branch;
 
 namespace RetailOS.Desktop.WinForms;
 
 /// <summary>Read confirmed training receipts and issue one compensating full cash refund.</summary>
 internal sealed class ReceiptHistoryDialog : Form
 {
-    private readonly CheckoutService checkout;
+    private readonly IReceiptClient checkout;
     private readonly RefundService? refunds;
-    private readonly string token;
+    private readonly string? token;
     private readonly CultureInfo culture = CultureInfo.GetCultureInfo("es-MX");
     private readonly ListBox sales = new() { Dock = DockStyle.Fill, DisplayMember = "Label", AccessibleName = "Ventas de entrenamiento" };
     private readonly TextBox details = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AccessibleName = "Detalle del comprobante" };
@@ -25,6 +27,12 @@ internal sealed class ReceiptHistoryDialog : Form
     private sealed record SaleChoice(TrainingReceipt Receipt, string Label);
 
     internal ReceiptHistoryDialog(CheckoutService checkout, RefundService? refunds, string token)
+        : this(new LocalReceiptClient(checkout, token), refunds, token) { }
+
+    internal ReceiptHistoryDialog(BranchServiceClient client)
+        : this(new RemoteReceiptClient(client), null, null) { }
+
+    private ReceiptHistoryDialog(IReceiptClient checkout, RefundService? refunds, string? token)
     {
         this.checkout = checkout; this.refunds = refunds; this.token = token;
         Text = "RetailOS · Historial y devoluciones · Entrenamiento";
@@ -88,8 +96,8 @@ internal sealed class ReceiptHistoryDialog : Form
     private async Task RefreshAsync()
     {
         var selected = Selected?.SaleId;
-        var list = await Task.Run(() => checkout.PendingAsync(token));
-        var returned = refunds is null ? Array.Empty<TrainingRefundReceipt>() : await Task.Run(() => refunds.ListAsync(token));
+        var list = await Task.Run(() => checkout.PendingAsync());
+        var returned = refunds is null ? Array.Empty<TrainingRefundReceipt>() : await Task.Run(() => refunds.ListAsync(token!));
         confirmed.Clear();
         foreach (var item in returned) confirmed[item.SaleId] = item;
         if (pending is not null && confirmed.ContainsKey(pending.SaleId)) pending = null;
@@ -139,7 +147,7 @@ internal sealed class ReceiptHistoryDialog : Form
         var command = pending ??= new RefundCommand(Guid.NewGuid(), sale.SaleId, why, restore);
         return RunAsync(async () =>
         {
-            var outcome = await Task.Run(() => refunds.CommitAsync(token, command));
+            var outcome = await Task.Run(() => refunds.CommitAsync(token!, command));
             if (outcome.Status is RefundStatus.Success or RefundStatus.AlreadyRecorded)
             {
                 pending = null; reason.Clear(); restock.Checked = false;
