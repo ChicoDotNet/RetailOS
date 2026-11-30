@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private InventoryPurchasingService? inventory;
     private AdvancedPurchasingService? advancedPurchasing;
     private AccountsPayableService? accountsPayable;
+    private SupplierReturnService? supplierReturns;
     private bool inventoryBusy;
     private bool inventoryCanManage;
     private string? inventorySessionToken;
@@ -31,6 +32,18 @@ public sealed partial class MainWindow
     private sealed record PurchaseOrderDisplay(PurchaseOrderInfo Order)
     {
         public string Label => $"{Order.Number} · {Order.SupplierName} · {Order.Status}";
+    }
+    private sealed record ReceiptDisplay(PurchaseReceiptInfo Receipt)
+    {
+        public string Label => $"{Receipt.ReceivedAtUtc.LocalDateTime:g} · {Receipt.Id.ToString("N")[..8].ToUpperInvariant()} · {Receipt.Lines.Count} producto(s)";
+    }
+    private sealed record ReceiptLineDisplay(PurchaseReceiptLineInfo Line)
+    {
+        public string Label => $"{Line.Sku} · {Line.ProductName} · recibido {Line.StockQuantity:G29} {Line.StockUnit}";
+    }
+    private sealed record SupplierReturnDisplay(SupplierReturnInfo Return)
+    {
+        public string Label => $"{Return.OccurredAtUtc.LocalDateTime:g} · {Return.QuantityDelta:G29} · {Return.Reason}";
     }
     private sealed record PayableDisplay(SupplierInvoiceInfo Invoice)
     {
@@ -75,6 +88,7 @@ public sealed partial class MainWindow
             StockLedgerList.ItemsSource = null;
             SupplierTermsList.ItemsSource = null;
             PayableList.ItemsSource = null;
+            SupplierReturnReceiptInput.ItemsSource = SupplierReturnProductInput.ItemsSource = SupplierReturnHistoryList.ItemsSource = null;
             SupplierTermsProductText.Text = "";
             PayableDetails.Text = PayableReconciliationText.Text = "";
             StockResult.Text = "";
@@ -105,6 +119,17 @@ public sealed partial class MainWindow
         await Task.Run(() => store.InitializeAsync());
         advancedPurchasing = new AdvancedPurchasingService(identity, new LocalAdvancedPurchasing(store));
         return advancedPurchasing;
+    }
+
+    private async Task<SupplierReturnService?> GetSupplierReturnsAsync()
+    {
+        if (identity is null) return null;
+        if (supplierReturns is not null) return supplierReturns;
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
+        var store = new LocalStore(path);
+        await Task.Run(() => store.InitializeAsync());
+        supplierReturns = new SupplierReturnService(identity, new LocalSupplierReturns(store));
+        return supplierReturns;
     }
 
     private async Task<AccountsPayableService?> GetAccountsPayableAsync()
@@ -189,6 +214,8 @@ public sealed partial class MainWindow
         }
         var payables = await GetAccountsPayableAsync();
         if (payables is not null && token == sessionToken) await RefreshPayablesAsync(payables, token);
+        if (selectedPurchaseOrder is not null && token == sessionToken)
+            await RefreshSupplierReturnReceiptsAsync(service, token);
     }
 
     private async void SupplierCreate_Click(object sender, RoutedEventArgs args)
@@ -290,6 +317,83 @@ public sealed partial class MainWindow
             PurchaseCostInput.Text = preferred.UnitCostPerPurchaseUnit.ToString(culture);
             PurchaseQtyInput.Text = preferred.MinimumOrderQuantity.ToString(culture);
             InventoryFeedback.Text = $"Proveedor preferido aplicado: {preferred.SupplierName} · entrega estimada {preferred.LeadTimeDays} días.";
+        });
+    }
+
+    private async Task RefreshSupplierReturnReceiptsAsync(InventoryPurchasingService service, string token)
+    {
+        if (selectedPurchaseOrder is null)
+        {
+            SupplierReturnReceiptInput.ItemsSource = SupplierReturnProductInput.ItemsSource = SupplierReturnHistoryList.ItemsSource = null;
+            return;
+        }
+        var result = await Task.Run(() => service.ListReceiptsAsync(token, selectedPurchaseOrder.Id));
+        if (token != sessionToken) return;
+        if (result.Status != InventoryStatus.Success || result.Value is null)
+        {
+            SupplierReturnReceiptInput.ItemsSource = SupplierReturnProductInput.ItemsSource = null;
+            return;
+        }
+        var selected = (SupplierReturnReceiptInput.SelectedItem as ReceiptDisplay)?.Receipt.Id;
+        var rows = result.Value.Select(x => new ReceiptDisplay(x)).ToArray();
+        SupplierReturnReceiptInput.ItemsSource = rows;
+        SupplierReturnReceiptInput.SelectedItem = rows.FirstOrDefault(x => x.Receipt.Id == selected) ?? rows.FirstOrDefault();
+        RefreshSupplierReturnProducts();
+    }
+
+    private void RefreshSupplierReturnProducts()
+    {
+        var receipt = (SupplierReturnReceiptInput.SelectedItem as ReceiptDisplay)?.Receipt;
+        var previous = (SupplierReturnProductInput.SelectedItem as ReceiptLineDisplay)?.Line.ProductId;
+        var rows = receipt?.Lines.Select(x => new ReceiptLineDisplay(x)).ToArray() ?? [];
+        SupplierReturnProductInput.ItemsSource = rows;
+        SupplierReturnProductInput.SelectedItem = rows.FirstOrDefault(x => x.Line.ProductId == previous) ?? rows.FirstOrDefault();
+        if (SupplierReturnProductInput.SelectedItem is ReceiptLineDisplay line)
+            SupplierReturnQtyInput.Text = line.Line.StockQuantity.ToString(culture);
+    }
+
+    private async void SupplierReturnReceipt_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!initialized) return;
+        RefreshSupplierReturnProducts();
+        if (SupplierReturnProductInput.SelectedItem is ReceiptLineDisplay line && sessionToken is { } token)
+        {
+            var returns = await GetSupplierReturnsAsync();
+            if (returns is not null)
+            {
+                var history = await returns.ListAsync(token, line.Line.ProductId);
+                if (token == sessionToken && history.Status == InventoryStatus.Success)
+                    SupplierReturnHistoryList.ItemsSource = history.Value?.Select(x => new SupplierReturnDisplay(x)).ToArray();
+            }
+        }
+    }
+
+    private async void SupplierReturn_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || selectedPurchaseOrder is null ||
+            SupplierReturnReceiptInput.SelectedItem is not ReceiptDisplay receipt ||
+            SupplierReturnProductInput.SelectedItem is not ReceiptLineDisplay product ||
+            !TryInventoryNumber(SupplierReturnQtyInput.Text, out var quantity) || quantity <= 0 ||
+            string.IsNullOrWhiteSpace(SupplierReturnReasonInput.Text))
+        { InventoryFeedback.Text = "Selecciona orden, recepción y producto; captura cantidad y motivo."; return; }
+        var command = new SupplierReturnCommand(Guid.NewGuid(), selectedPurchaseOrder.SupplierId,
+            product.Line.ProductId, product.Line.ProductVersion, quantity, receipt.Receipt.Id,
+            SupplierReturnReasonInput.Text.Trim(), DateTimeOffset.UtcNow);
+        await RunInventoryAsync(async (inventoryService, token) =>
+        {
+            var service = await GetSupplierReturnsAsync();
+            if (service is null) return;
+            var result = await Task.Run(() => service.ReturnAsync(token, command));
+            if (token != sessionToken) return;
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Devolución a proveedor registrada y existencias descontadas.");
+            if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
+            {
+                SupplierReturnReasonInput.Text = "";
+                await RefreshSupplierReturnReceiptsAsync(inventoryService, token);
+                var history = await service.ListAsync(token, product.Line.ProductId);
+                if (history.Status == InventoryStatus.Success)
+                    SupplierReturnHistoryList.ItemsSource = history.Value?.Select(x => new SupplierReturnDisplay(x)).ToArray();
+            }
         });
     }
 
@@ -430,7 +534,7 @@ public sealed partial class MainWindow
         });
     }
 
-    private void PurchaseOrderSelection_Changed(object sender, SelectionChangedEventArgs args)
+    private async void PurchaseOrderSelection_Changed(object sender, SelectionChangedEventArgs args)
     {
         if (!initialized) return;
         selectedPurchaseOrder = (PurchaseOrderList.SelectedItem as PurchaseOrderDisplay)?.Order;
@@ -439,6 +543,8 @@ public sealed partial class MainWindow
             $"{x.Sku} · {x.ProductName} · {x.ReceivedQuantity:G29}/{x.OrderedQuantity:G29} {x.PurchaseUnit} · {x.UnitCostPerPurchaseUnit.ToString("C2", culture)}"));
         PurchaseReceiveQtyInput.Text = selectedPurchaseOrder.Lines.Count == 1
             ? (selectedPurchaseOrder.Lines[0].OrderedQuantity - selectedPurchaseOrder.Lines[0].ReceivedQuantity).ToString(culture) : "1";
+        if (!inventoryBusy && inventoryCanManage)
+            await RunInventoryAsync(async (service, token) => await RefreshSupplierReturnReceiptsAsync(service, token));
     }
 
     private async void PurchaseReceive_Click(object sender, RoutedEventArgs args)
