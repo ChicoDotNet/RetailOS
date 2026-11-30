@@ -186,4 +186,39 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", MasterTemplateId = "unknown" })).Status);
         Assert.AreEqual(1, (await catalog.SearchAsync(token, "mx.generic.lemon")).Value!.Count);
     }
+
+    /// <summary>Imports an extended CSV as one transaction including per-row opening quantities and quantity prices.</summary>
+    [TestMethod]
+    public async Task ExtendedCsvCreatesOpeningStockAndPricesAndRejectsRepeatedBatch()
+    {
+        var (identity, token, catalog, prices, import, list) = await Setup();
+        const string csv = "sku,nombre,departamento,unidad,codigo,costo,precio,plantilla,existencia,mayoreo,cantidad_mayoreo\n" +
+            "BULK-LIM,Limón,Frutería,kg,,10,20,mx.generic.lemon,3.5,18,2\n" +
+            "BULK-HB,Lápiz,Papelería,pza,,2,5,mx.generic.pencil-hb,12,4,6";
+        Assert.AreEqual(CatalogStatus.Success, (await import.ImportNewAsync(token, list, csv, .30m)).Status);
+        var products = (await catalog.SearchAsync(token, "")).Value!;
+        Assert.AreEqual(2, products.Count);
+        var lime = products.Single(x => x.Product.Sku == "BULK-LIM");
+        var pencil = products.Single(x => x.Product.Sku == "BULK-HB");
+        var inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(new LocalStore(Path.Combine(folder, "store.db"))));
+        Assert.AreEqual(3.5m, (await inventory.GetStockAsync(token, lime.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(12m, (await inventory.GetStockAsync(token, pencil.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(18m, (await prices.QuoteAsync(token, lime.Product.Id, list, 2m)).Value!.UnitPrice);
+        Assert.AreEqual("mx.generic.lemon", lime.MasterTemplateId);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.ImportNewAsync(token, list, csv, .30m)).Status);
+        Assert.AreEqual(3.5m, (await inventory.GetStockAsync(token, lime.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await inventory.GetLedgerAsync(token, lime.Product.Id)).Value!.Count);
+    }
+
+    /// <summary>Rejects an entire batch when a later row contains a fractional piece quantity.</summary>
+    [TestMethod]
+    public async Task ExtendedCsvRejectsInvalidOpeningWithoutPartialImport()
+    {
+        var (_, token, catalog, _, import, list) = await Setup();
+        const string csv = "sku,nombre,departamento,unidad,codigo,costo,precio,plantilla,existencia,mayoreo,cantidad_mayoreo\n" +
+            "LIM,Limón,Frutería,kg,,10,20,mx.generic.lemon,3.5,,\n" +
+            "HB,Lápiz,Papelería,pza,,2,5,mx.generic.pencil-hb,0.5,,";
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.ImportNewAsync(token, list, csv, .30m)).Status);
+        Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
+    }
 }
