@@ -6,6 +6,7 @@ namespace RetailOS.Application.Tests;
 [TestClass]
 public sealed class LocalAssetPolicyTests
 {
+    /// <summary>Verifies: Allows Only Known Local Files.</summary>
     [TestMethod]
     public void AllowsOnlyKnownLocalFiles()
     {
@@ -13,6 +14,7 @@ public sealed class LocalAssetPolicyTests
             Assert.IsTrue(LocalAssetPolicy.IsAllowed("https://retailos.local" + path));
     }
 
+    /// <summary>Verifies: Rejects External Or Unexpected Requests.</summary>
     [TestMethod]
     public void RejectsExternalOrUnexpectedRequests()
     {

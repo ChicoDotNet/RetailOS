@@ -15,6 +15,7 @@ public sealed class CatalogProductTests
         CatalogProduct.Create(Guid.NewGuid(), sku, "  Bistec de res  ", Guid.NewGuid(), kind,
             stock ?? Kilo, purchase ?? Kilo, sale ?? Gram, codes ?? new[] { "0012345678905", "0001" });
 
+    /// <summary>Verifies: Preserves Leading Zeroes And Normalizes Sku And Names.</summary>
     [TestMethod]
     public void PreservesLeadingZeroesAndNormalizesSkuAndNames()
     {
@@ -25,6 +26,7 @@ public sealed class CatalogProductTests
         Assert.AreEqual("0001", p.Barcodes[1]);
     }
 
+    /// <summary>Verifies: Converts Grams To Kilograms Exactly And Packages To Stock Pieces.</summary>
     [TestMethod]
     public void ConvertsGramsToKilogramsExactlyAndPackagesToStockPieces()
     {
@@ -36,6 +38,7 @@ public sealed class CatalogProductTests
         Assert.AreEqual(3m, p.SaleToStock(3m));
     }
 
+    /// <summary>Verifies: Supports Volume And Length But Rejects Cross Dimension.</summary>
     [TestMethod]
     public void SupportsVolumeAndLengthButRejectsCrossDimension()
     {
@@ -49,6 +52,7 @@ public sealed class CatalogProductTests
         Assert.ThrowsException<ArgumentException>(() => ml.ConvertTo(1m, metre));
     }
 
+    /// <summary>Verifies: Rejects Invalid Units Quantities And Product Identifiers.</summary>
     [TestMethod]
     public void RejectsInvalidUnitsQuantitiesAndProductIdentifiers()
     {
@@ -65,6 +69,7 @@ public sealed class CatalogProductTests
         Assert.ThrowsException<ArgumentException>(() => CatalogProduct.Create(Guid.NewGuid(), "A", "X", Guid.Empty, ProductKind.Stocked, Piece, Piece, Piece, []));
     }
 
+    /// <summary>Verifies: Rejects Duplicate Or Malformed Barcodes And Copies Input.</summary>
     [TestMethod]
     public void RejectsDuplicateOrMalformedBarcodesAndCopiesInput()
     {
@@ -76,6 +81,7 @@ public sealed class CatalogProductTests
         Assert.AreEqual("00001", product.Barcodes[0]);
     }
 
+    /// <summary>Verifies: Services May Have No Barcode But Require Piece Unit.</summary>
     [TestMethod]
     public void ServicesMayHaveNoBarcodeButRequirePieceUnit()
     {

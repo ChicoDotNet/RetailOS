@@ -6,6 +6,7 @@ namespace RetailOS.Application.Tests;
 [TestClass]
 public sealed class PriceQuotePresenterTests
 {
+    /// <summary>Verifies: Calculates Known Price And Rejects Invalid Input.</summary>
     [TestMethod]
     public void CalculatesKnownPriceAndRejectsInvalidInput()
     {
@@ -23,6 +24,7 @@ public sealed class PriceQuotePresenterTests
         Assert.IsFalse(view.Success);
     }
 
+    /// <summary>Verifies: Disposing Unsubscribes From View.</summary>
     [TestMethod]
     public void DisposingUnsubscribesFromView()
     {
@@ -42,7 +44,9 @@ public sealed class PriceQuotePresenterTests
         public string Message { get; private set; } = "";
         public bool Success { get; private set; }
         public int ResultCount { get; private set; }
+        /// <summary>Captures the price calculation feedback for assertions.</summary>
         public void ShowResult(string message, bool success) { Message = message; Success = success; ResultCount++; }
+        /// <summary>Verifies: Click.</summary>
         public void Click() => CalculateRequested?.Invoke(this, EventArgs.Empty);
     }
 }

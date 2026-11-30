@@ -6,6 +6,7 @@ namespace RetailOS.Domain.Tests;
 [TestClass]
 public sealed class CashSettlementTests
 {
+    /// <summary>Verifies: Cash Change And Mixed Tenders Balance To The Cent.</summary>
     [TestMethod]
     public void CashChangeAndMixedTendersBalanceToTheCent()
     {
@@ -20,6 +21,7 @@ public sealed class CashSettlementTests
         Assert.AreEqual(200m, mixed.Tendered);
     }
 
+    /// <summary>Verifies: Electronic Tenders Require References And Cannot Generate Cash Change.</summary>
     [TestMethod]
     public void ElectronicTendersRequireReferencesAndCannotGenerateCashChange()
     {
@@ -32,6 +34,7 @@ public sealed class CashSettlementTests
         Assert.ThrowsException<ArgumentException>(() => CashSettlement.Calculate(50, [new(TenderKind.Card, 25, "A"), new(TenderKind.Card, 25, "A")]));
     }
 
+    /// <summary>Verifies: Underpayment Invalid Money And Unsupported Tender Fail Closed.</summary>
     [TestMethod]
     public void UnderpaymentInvalidMoneyAndUnsupportedTenderFailClosed()
     {
@@ -44,6 +47,7 @@ public sealed class CashSettlementTests
         Assert.ThrowsException<ArgumentException>(() => CashSettlement.Calculate(50, [new(TenderKind.Cash, 50, "not-applicable")]));
     }
 
+    /// <summary>Verifies: Drawer Closing Separates Cash From Electronic Sales And Shows Discrepancy.</summary>
     [TestMethod]
     public void DrawerClosingSeparatesCashFromElectronicSalesAndShowsDiscrepancy()
     {

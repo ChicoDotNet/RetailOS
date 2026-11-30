@@ -11,9 +11,11 @@ public sealed class HardwareTests
     {
         public long Timestamp;
         public override long TimestampFrequency => 1000;
+        /// <summary>Verifies: Get Timestamp.</summary>
         public override long GetTimestamp() => Timestamp;
     }
 
+    /// <summary>Verifies: Parses Only Explicit Stable Net Protocol And Converts Grams.</summary>
     [TestMethod]
     public void ParsesOnlyExplicitStableNetProtocolAndConvertsGrams()
     {
@@ -26,6 +28,7 @@ public sealed class HardwareTests
             Assert.AreEqual(ScaleStatus.Invalid, ScaleProtocol.Parse(input).Status, input);
     }
 
+    /// <summary>Verifies: Rejects Stale Zero Over Capacity And Unstable Readings.</summary>
     [TestMethod]
     public void RejectsStaleZeroOverCapacityAndUnstableReadings()
     {
@@ -47,6 +50,7 @@ public sealed class HardwareTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ScaleCapture(0m));
     }
 
+    /// <summary>Verifies: Diagnostic Print Sanitizes Control Characters And Uses One Explicit Write.</summary>
     [TestMethod]
     public async Task DiagnosticPrintSanitizesControlCharactersAndUsesOneExplicitWrite()
     {
@@ -68,6 +72,7 @@ public sealed class HardwareTests
     {
         public int Writes;
         public byte[]? Bytes;
+        /// <summary>Captures printer output for assertions.</summary>
         public Task WriteAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default)
         { Writes++; Bytes = payload.ToArray(); return Task.CompletedTask; }
     }

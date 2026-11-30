@@ -6,6 +6,7 @@ namespace RetailOS.Application.Tests;
 [TestClass]
 public sealed class IdentityFeedbackTests
 {
+    /// <summary>Verifies: Successful Login Requires An Authorized Session.</summary>
     [TestMethod]
     public void SuccessfulLoginRequiresAnAuthorizedSession()
     {
@@ -16,6 +17,7 @@ public sealed class IdentityFeedbackTests
         Assert.AreEqual(IdentityNoticeKind.Error, IdentityFeedback.Login(LoginStatus.NotProvisioned, false).Kind);
     }
 
+    /// <summary>Verifies: Provisioning Success Requires Read Back.</summary>
     [TestMethod]
     public void ProvisioningSuccessRequiresReadBack()
     {
@@ -25,6 +27,7 @@ public sealed class IdentityFeedbackTests
         Assert.AreEqual(IdentityNoticeKind.Error, IdentityFeedback.Provision(false, false).Kind);
     }
 
+    /// <summary>Verifies: Invalid Credentials Never Appear In Feedback.</summary>
     [TestMethod]
     public void InvalidCredentialsNeverAppearInFeedback()
     {
