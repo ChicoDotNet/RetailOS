@@ -6,8 +6,8 @@ using RetailOS.Contracts.Inventory;
 
 namespace RetailOS.Persistence.Local.Identity;
 
-/// <summary>Single-workstation identity adapter; never expose this database or accept client-supplied roles/scopes.</summary>
-public sealed class LocalIdentityStore : ILocalIdentity
+/// <summary>Local branch identity adapter; never expose this database or accept client-supplied roles/scopes.</summary>
+public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters
 {
     private readonly string path;
     private readonly string connectionString;
@@ -81,7 +81,18 @@ public sealed class LocalIdentityStore : ILocalIdentity
                 PRAGMA user_version=1;
                 """, ct);
         }
-        else if (current != 1) throw new InvalidOperationException("Unsupported identity schema version.");
+        else if (current is not (1 or 2)) throw new InvalidOperationException("Unsupported identity schema version.");
+        if (current < 2)
+        {
+            await ExecuteAsync(c, tx, """
+                CREATE TABLE LocalRegisters (
+                    RegisterId TEXT PRIMARY KEY, Code TEXT NOT NULL UNIQUE, Name TEXT NOT NULL
+                );
+                INSERT INTO LocalRegisters(RegisterId, Code, Name)
+                    SELECT DeviceId, 'CAJA-01', 'Caja principal' FROM Installation WHERE Id=1;
+                PRAGMA user_version=2;
+                """, ct);
+        }
         await tx.CommitAsync(ct);
     }
 
@@ -129,6 +140,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         var scope = new BranchScope(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await ExecuteAsync(c, tx, "INSERT INTO Installation VALUES(1, $tenant, $branchId, $device, $company, $branch);", ct,
             ("$tenant", scope.TenantId.ToString()), ("$branchId", scope.BranchId.ToString()), ("$device", scope.DeviceId.ToString()), ("$company", company), ("$branch", branch));
+        await ExecuteAsync(c, tx, "INSERT INTO LocalRegisters VALUES($id,'CAJA-01','Caja principal');", ct, ("$id", scope.DeviceId.ToString()));
         var ownerId = Guid.NewGuid();
         await InsertUserAsync(c, tx, ownerId, request.Username.Trim(), normalized, hash, LocalRole.Owner, ct);
         await AuditAsync(c, tx, "provision", ownerId, ownerId, ct);
@@ -155,7 +167,19 @@ public sealed class LocalIdentityStore : ILocalIdentity
     }
 
     /// <inheritdoc/>
-    public async Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default)
+    public Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default)
+        => LoginCoreAsync(username, password, null, ct);
+
+    /// <inheritdoc/>
+    public Task<LoginResult> LoginAtRegisterAsync(string username, string password, string registerCode, CancellationToken ct = default)
+    {
+        string code;
+        try { code = NormalizeUsername(registerCode); }
+        catch (ArgumentException) { return Task.FromResult(new LoginResult(LoginStatus.Rejected, null)); }
+        return LoginCoreAsync(username, password, code, ct);
+    }
+
+    private async Task<LoginResult> LoginCoreAsync(string username, string password, string? registerCode, CancellationToken ct)
     {
         string normalized;
         try { normalized = NormalizeUsername(username); }
@@ -183,11 +207,17 @@ public sealed class LocalIdentityStore : ILocalIdentity
             return new(until == 0 ? LoginStatus.Rejected : LoginStatus.Locked, null);
         }
         if (!Enum.IsDefined(user.Role)) return new(LoginStatus.Rejected, null);
+        if (registerCode is not null)
+        {
+            await using var register = Command(c, tx, "SELECT RegisterId FROM LocalRegisters WHERE Code=$code;", ("$code", registerCode));
+            if (await register.ExecuteScalarAsync(ct) is not string id) return new(LoginStatus.Rejected, null);
+            installation = installation with { Scope = installation.Scope with { DeviceId = Guid.Parse(id) } };
+        }
         await ExecuteAsync(c, tx, "UPDATE LocalUsers SET FailedAttempts=0, LockedUntil=0 WHERE UserId=$id;", ct, ("$id", user.Id.ToString()));
         await AuditAsync(c, tx, "login", user.Id, user.Id, ct);
         await tx.CommitAsync(ct);
         foreach (var pair in sessions)
-            if (pair.Value.ExpiresAt <= now || pair.Value.UserId == user.Id) sessions.TryRemove(pair.Key, out _);
+            if (pair.Value.ExpiresAt <= now || (pair.Value.UserId == user.Id && pair.Value.Installation.Scope.DeviceId == installation.Scope.DeviceId)) sessions.TryRemove(pair.Key, out _);
         var session = new AuthenticatedSession(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), user.Id, user.Name, user.Role, installation, now.AddHours(8));
         sessions[session.Token] = session;
         return new(LoginStatus.Success, session);
@@ -201,7 +231,10 @@ public sealed class LocalIdentityStore : ILocalIdentity
         if (user is null || !user.Enabled || user.Role != session.Role)
         { Logout(token); return null; }
         var installation = await ReadInstallationAsync(c, tx, ct);
-        if (installation != session.Installation) { Logout(token); return null; }
+        if (installation is null || (installation with { Scope = installation.Scope with { DeviceId = session.Installation.Scope.DeviceId } }) != session.Installation)
+        { Logout(token); return null; }
+        await using var register = Command(c, tx, "SELECT 1 FROM LocalRegisters WHERE RegisterId=$id;", ("$id", session.Installation.Scope.DeviceId.ToString()));
+        if (await register.ExecuteScalarAsync(ct) is null) { Logout(token); return null; }
         return LocalPermissions.Allows(user.Role, permission) ? session : null;
     }
 
@@ -252,5 +285,35 @@ public sealed class LocalIdentityStore : ILocalIdentity
     public void Logout(string? token)
     {
         if (!string.IsNullOrEmpty(token)) sessions.TryRemove(token, out _);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<LocalRegister>> ListRegistersAsync(string token, CancellationToken ct = default)
+    {
+        await using var c = await OpenAsync(ct);
+        if (await AuthorizeCoreAsync(c, null, token, LocalPermission.OpenRegister, ct) is null) return [];
+        await using var cmd = Command(c, null, "SELECT RegisterId,Code,Name FROM LocalRegisters ORDER BY Code;");
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var result = new List<LocalRegister>();
+        while (await reader.ReadAsync(ct)) result.Add(new(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2)));
+        return result.AsReadOnly();
+    }
+
+    /// <inheritdoc/>
+    public async Task<LocalRegister?> CreateRegisterAsync(string token, string code, string name, CancellationToken ct = default)
+    {
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        var actor = await AuthorizeCoreAsync(c, tx, token, LocalPermission.ConfigureBranch, ct);
+        if (actor is null) return null;
+        var normalized = NormalizeUsername(code);
+        var label = RequiredName(name, nameof(name));
+        var id = Guid.NewGuid();
+        var changed = await ExecuteAsync(c, tx, "INSERT INTO LocalRegisters(RegisterId,Code,Name) VALUES($id,$code,$name) ON CONFLICT(Code) DO NOTHING;", ct,
+            ("$id", id.ToString()), ("$code", normalized), ("$name", label));
+        if (changed != 1) return null;
+        await AuditAsync(c, tx, "register-created", actor.UserId, id, ct);
+        await tx.CommitAsync(ct);
+        return new(id, normalized, label);
     }
 }
