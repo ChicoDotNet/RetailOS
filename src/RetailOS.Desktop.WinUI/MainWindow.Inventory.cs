@@ -182,7 +182,7 @@ public sealed partial class MainWindow
             { InventoryFeedback.Text = "El código debe identificar exactamente un producto activo."; return; }
             var product = exact[0];
             var result = await Task.Run(() => service.CreateOrderAsync(token,
-                new PurchaseOrderDraft(supplier.Id, [new(product.Product.Id, product.Version, quantity, cost)])));
+                new PurchaseOrderDraft(supplier.Id, new PurchaseOrderLineDraft[] { new(product.Product.Id, product.Version, quantity, cost) })));
             if (token != sessionToken) return;
             InventoryFeedback.Text = InventoryMessage(result.Status, "Orden de compra creada.");
             if (result.Status == InventoryStatus.Success)
@@ -220,7 +220,7 @@ public sealed partial class MainWindow
             pendingReceiptKey = receiptKey;
             pendingReceiptId = Guid.NewGuid();
         }
-        var command = new ReceiptCommand(pendingReceiptId!.Value, order.Id, [new(line.Id, quantity)], DateTimeOffset.UtcNow);
+        var command = new ReceiptCommand(pendingReceiptId!.Value, order.Id, new ReceiptLineDraft[] { new(line.Id, quantity) }, DateTimeOffset.UtcNow);
         await RunInventoryAsync(async (service, token) =>
         {
             var result = await Task.Run(() => service.ReceiveAsync(token, command));
