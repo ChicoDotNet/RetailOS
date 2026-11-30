@@ -188,7 +188,84 @@ internal static class InventoryModel
             b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Catalog.CatalogProductRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<SupplierInvoiceRow>(b =>
+        {
+            b.ToTable("SupplierInvoices");
+            b.HasKey(x => new { x.TenantId, x.BranchId, x.Id });
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.BranchId).HasColumnType("TEXT");
+            b.Property(x => x.Id).HasColumnType("TEXT");
+            b.Property(x => x.SupplierId).HasColumnType("TEXT");
+            b.Property(x => x.Reference).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.NormalizedReference).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.IssuedAtUtc).HasColumnType("TEXT");
+            b.Property(x => x.DueAtUtc).HasColumnType("TEXT");
+            b.Property(x => x.Total).HasColumnType("TEXT");
+            b.Property(x => x.Paid).HasColumnType("TEXT");
+            b.Property(x => x.Status).HasColumnType("INTEGER");
+            b.Property(x => x.PurchaseOrderId).HasColumnType("TEXT");
+            b.Property(x => x.Version).HasColumnType("INTEGER").IsConcurrencyToken();
+            b.Property(x => x.CreatedBy).HasColumnType("TEXT");
+            b.Property(x => x.CreatedAtUtc).HasColumnType("TEXT");
+            b.Property(x => x.UpdatedAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.SupplierId, x.NormalizedReference }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.SupplierId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.PurchaseOrderId });
+            b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PurchaseOrderRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.PurchaseOrderId }).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SupplierPaymentRow>(b =>
+        {
+            b.ToTable("SupplierPayments");
+            b.HasKey(x => new { x.TenantId, x.BranchId, x.Id });
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.BranchId).HasColumnType("TEXT");
+            b.Property(x => x.Id).HasColumnType("TEXT");
+            b.Property(x => x.InvoiceId).HasColumnType("TEXT");
+            b.Property(x => x.Amount).HasColumnType("TEXT");
+            b.Property(x => x.PaidAtUtc).HasColumnType("TEXT");
+            b.Property(x => x.Method).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.Reference).HasColumnType("TEXT");
+            b.Property(x => x.ActorId).HasColumnType("TEXT");
+            b.Property(x => x.CreatedAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.InvoiceId, x.PaidAtUtc });
+            b.HasOne<SupplierInvoiceRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.InvoiceId }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
+}
+
+internal sealed class SupplierInvoiceRow
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid Id { get; set; }
+    public Guid SupplierId { get; set; }
+    public string Reference { get; set; } = "";
+    public string NormalizedReference { get; set; } = "";
+    public DateTimeOffset IssuedAtUtc { get; set; }
+    public DateTimeOffset DueAtUtc { get; set; }
+    public decimal Total { get; set; }
+    public decimal Paid { get; set; }
+    public int Status { get; set; }
+    public Guid? PurchaseOrderId { get; set; }
+    public int Version { get; set; }
+    public Guid CreatedBy { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+}
+
+internal sealed class SupplierPaymentRow
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid Id { get; set; }
+    public Guid InvoiceId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTimeOffset PaidAtUtc { get; set; }
+    public string Method { get; set; } = "";
+    public string? Reference { get; set; }
+    public Guid ActorId { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
 }
 
 internal sealed class SupplierProductTermsRow

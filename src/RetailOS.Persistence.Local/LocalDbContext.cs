@@ -27,6 +27,8 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
     internal DbSet<PurchaseReceiptLineRow> PurchaseReceiptLines => Set<PurchaseReceiptLineRow>();
     internal DbSet<SupplierProductTermsRow> SupplierProductTerms => Set<SupplierProductTermsRow>();
     internal DbSet<SupplierCostHistoryRow> SupplierCostHistory => Set<SupplierCostHistoryRow>();
+    internal DbSet<SupplierInvoiceRow> SupplierInvoices => Set<SupplierInvoiceRow>();
+    internal DbSet<SupplierPaymentRow> SupplierPayments => Set<SupplierPaymentRow>();
 
     internal DbSet<CashShiftRow> CashShifts => Set<CashShiftRow>();
     internal DbSet<DrawerMovementRow> DrawerMovements => Set<DrawerMovementRow>();
