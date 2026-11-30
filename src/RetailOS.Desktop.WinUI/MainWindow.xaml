@@ -168,17 +168,25 @@
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
          <TextBlock Text="Orden de compra" Style="{StaticResource SubtitleTextBlockStyle}"/>
-         <TextBlock Text="Este primer flujo captura un producto por orden. El costo es neto por unidad de compra, antes de impuestos." TextWrapping="Wrap"/>
+         <TextBlock Text="Agrega hasta 200 productos por orden. Los costos son netos por unidad de compra, antes de impuestos." TextWrapping="Wrap"/>
          <ComboBox x:Name="PurchaseSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
          <TextBox x:Name="PurchaseSkuInput" Header="SKU o código de barras" MaxLength="64"/>
          <TextBox x:Name="PurchaseQtyInput" Header="Cantidad en unidad de compra" Text="1" InputScope="Number"/>
          <TextBox x:Name="PurchaseCostInput" Header="Costo neto por unidad de compra (MXN)" InputScope="Number"/>
+         <Button Content="Agregar partida" Click="PurchaseDraftAdd_Click"/>
+         <ListView x:Name="PurchaseDraftList" MaxHeight="190" DisplayMemberPath="Label" AutomationProperties.Name="Partidas del borrador"/>
+         <TextBlock x:Name="PurchaseDraftTotal" Text="Total neto: $0.00"/>
+         <Button Content="Quitar partida seleccionada" Click="PurchaseDraftRemove_Click"/>
          <Button Content="Crear orden de compra" Style="{StaticResource AccentButtonStyle}" Click="PurchaseOrderCreate_Click"/>
          <TextBlock Text="Órdenes recientes" FontWeight="SemiBold"/>
          <ListView x:Name="PurchaseOrderList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseOrderSelection_Changed"/>
          <TextBlock x:Name="PurchaseOrderDetails" TextWrapping="Wrap"/>
+         <ComboBox x:Name="PurchaseReceiveLineInput" Header="Partida pendiente" DisplayMemberPath="Label" SelectionChanged="PurchaseReceiveLine_Changed" HorizontalAlignment="Stretch"/>
          <TextBox x:Name="PurchaseReceiveQtyInput" Header="Cantidad recibida en unidad de compra" Text="1" InputScope="Number"/>
-         <Button Content="Registrar recepción parcial o total" Click="PurchaseReceive_Click"/>
+         <Button Content="Recibir cantidad de la partida" Click="PurchaseReceive_Click"/>
+         <Button Content="Recibir todas las partidas pendientes" Click="PurchaseReceiveAll_Click"/>
+         <TextBox x:Name="PurchaseCancelReason" Header="Motivo de cancelación (solo orden sin recepciones)" MaxLength="250"/>
+         <Button Content="Cancelar orden seleccionada" Click="PurchaseCancel_Click"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">

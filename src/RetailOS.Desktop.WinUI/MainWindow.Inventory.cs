@@ -5,6 +5,7 @@ using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
 using RetailOS.Application.Inventory;
 using RetailOS.Domain.Inventory;
+using RetailOS.Domain.Purchasing;
 using RetailOS.Persistence.Local;
 using RetailOS.Persistence.Local.Inventory;
 
@@ -16,13 +17,20 @@ public sealed partial class MainWindow
     private bool inventoryBusy;
     private bool inventoryCanManage;
     private string? inventorySessionToken;
-    private Guid? pendingReceiptId;
-    private string? pendingReceiptKey;
     private Guid? pendingAdjustmentId;
     private string? pendingAdjustmentKey;
     private DateTimeOffset? pendingAdjustmentAt;
     private ProductEntry? inventoryProduct;
     private PurchaseOrderInfo? selectedPurchaseOrder;
+    private readonly List<PurchaseDraftDisplay> purchaseDraft = [];
+    private PurchaseOrderDraft? pendingPurchaseOrder;
+    private ReceiptCommand? pendingPurchaseReceipt;
+
+    private sealed record PurchaseDraftDisplay(PurchaseOrderLineDraft Draft, string Label);
+    private sealed record ReceiveLineDisplay(PurchaseOrderLineInfo Line)
+    {
+        public string Label => $"{Line.Sku} · {Line.ProductName} · pendiente {Line.OrderedQuantity - Line.ReceivedQuantity:G29} {Line.PurchaseUnit}";
+    }
 
     private sealed record PurchaseOrderDisplay(PurchaseOrderInfo Order)
     {
@@ -40,9 +48,11 @@ public sealed partial class MainWindow
         if (!string.Equals(inventorySessionToken, nextToken, StringComparison.Ordinal))
         {
             inventorySessionToken = nextToken;
-            pendingReceiptId = pendingAdjustmentId = null;
-            pendingReceiptKey = pendingAdjustmentKey = null;
+            pendingAdjustmentId = null;
+            pendingAdjustmentKey = null;
             pendingAdjustmentAt = null;
+            purchaseDraft.Clear(); pendingPurchaseOrder = null; pendingPurchaseReceipt = null;
+            RenderPurchaseDraft();
         }
         inventoryCanManage = session is not null &&
             LocalPermissions.Allows(session.Role, LocalPermission.ManagePurchasing) &&
@@ -161,36 +171,69 @@ public sealed partial class MainWindow
         decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign |
             NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, culture, out number);
 
+    private void RenderPurchaseDraft()
+    {
+        PurchaseDraftList.ItemsSource = purchaseDraft.ToArray();
+        PurchaseDraftTotal.Text = $"Total neto: {purchaseDraft.Sum(x => x.Draft.Quantity * x.Draft.UnitCostPerPurchaseUnit).ToString("C2", culture)}";
+    }
+
+    private async void PurchaseDraftAdd_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy) return;
+        if (pendingPurchaseOrder is not null)
+        { InventoryFeedback.Text = "Hay una orden sin confirmar. Reintenta el mismo borrador antes de editarlo."; return; }
+        var code = PurchaseSkuInput.Text.Trim();
+        if (code.Length == 0 || !TryInventoryNumber(PurchaseQtyInput.Text, out var quantity) || quantity <= 0 ||
+            !TryInventoryNumber(PurchaseCostInput.Text, out var cost) || cost < 0)
+        { InventoryFeedback.Text = "Ingresa código, cantidad positiva y costo neto no negativo."; return; }
+        await RunInventoryAsync(async (_, token) =>
+        {
+            var product = await FindInventoryProductAsync(token, code);
+            if (token != sessionToken) return;
+            if (product is null || product.Product.Kind != RetailOS.Domain.Catalog.ProductKind.Stocked)
+            { InventoryFeedback.Text = "Selecciona un producto activo con inventario."; return; }
+            if (purchaseDraft.Count >= 200 || purchaseDraft.Any(x => x.Draft.ProductId == product.Product.Id))
+            { InventoryFeedback.Text = "Máximo 200 productos distintos; quita la partida anterior para modificarla."; return; }
+            var line = new PurchaseOrderLineDraft(product.Product.Id, product.Version, quantity, cost);
+            _ = checked(purchaseDraft.Sum(x => x.Draft.Quantity * x.Draft.UnitCostPerPurchaseUnit) + quantity * cost);
+            purchaseDraft.Add(new(line, $"{product.Product.Sku} · {product.Product.Name} · {quantity:G29} {product.Product.PurchaseUnit.Symbol} × {cost.ToString("C2", culture)}"));
+            RenderPurchaseDraft();
+            PurchaseSkuInput.Text = PurchaseCostInput.Text = ""; PurchaseQtyInput.Text = "1";
+            InventoryFeedback.Text = "Partida agregada al borrador; todavía no se creó la orden.";
+        });
+    }
+
+    private void PurchaseDraftRemove_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || pendingPurchaseOrder is not null) return;
+        if (PurchaseDraftList.SelectedItem is PurchaseDraftDisplay row)
+        { purchaseDraft.Remove(row); RenderPurchaseDraft(); }
+    }
+
     private async void PurchaseOrderCreate_Click(object sender, RoutedEventArgs args)
     {
-        if (!inventoryCanManage || inventoryBusy || PurchaseSupplierInput.SelectedItem is not SupplierInfo supplier)
-        { InventoryFeedback.Text = "Selecciona un proveedor activo."; return; }
-        var code = PurchaseSkuInput.Text.Trim();
-        if (!TryInventoryNumber(PurchaseQtyInput.Text, out var quantity) || quantity <= 0 ||
-            !TryInventoryNumber(PurchaseCostInput.Text, out var cost) || cost < 0)
-        { InventoryFeedback.Text = "Ingresa cantidad positiva y costo neto no negativo."; return; }
+        if (!inventoryCanManage || inventoryBusy) return;
+        if (pendingPurchaseOrder is null)
+        {
+            if (PurchaseSupplierInput.SelectedItem is not SupplierInfo supplier || purchaseDraft.Count == 0)
+            { InventoryFeedback.Text = "Selecciona proveedor y agrega al menos una partida al borrador."; return; }
+            pendingPurchaseOrder = new PurchaseOrderDraft(supplier.Id, purchaseDraft.Select(x => x.Draft).ToArray(), Guid.NewGuid());
+        }
+        var draft = pendingPurchaseOrder;
         await RunInventoryAsync(async (service, token) =>
         {
-            var catalogService = await GetCatalogAsync();
-            if (catalogService is null || token != sessionToken) return;
-            var found = await Task.Run(() => catalogService.SearchAsync(token, code, false, 100));
-            if (found.Status != CatalogStatus.Success || found.Value is null)
-            { InventoryFeedback.Text = "No se encontró el producto."; return; }
-            var exact = found.Value.Where(x => x.Product.Sku == code.ToUpperInvariant() ||
-                x.Product.Barcodes.Contains(code.ToUpperInvariant(), StringComparer.Ordinal)).ToArray();
-            if (exact.Length != 1)
-            { InventoryFeedback.Text = "El código debe identificar exactamente un producto activo."; return; }
-            var product = exact[0];
-            var result = await Task.Run(() => service.CreateOrderAsync(token,
-                new PurchaseOrderDraft(supplier.Id, new PurchaseOrderLineDraft[] { new(product.Product.Id, product.Version, quantity, cost) })));
+            var result = await Task.Run(() => service.CreateOrderAsync(token, draft));
             if (token != sessionToken) return;
             InventoryFeedback.Text = InventoryMessage(result.Status, "Orden de compra creada.");
-            if (result.Status == InventoryStatus.Success)
+            if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
             {
-                PurchaseSkuInput.Text = PurchaseQtyInput.Text = PurchaseCostInput.Text = "";
+                pendingPurchaseOrder = null; purchaseDraft.Clear(); RenderPurchaseDraft();
                 await RefreshInventoryAsync(service, token);
                 PurchaseOrderList.SelectedItem = (PurchaseOrderList.ItemsSource as PurchaseOrderDisplay[])?.FirstOrDefault(x => x.Order.Id == result.Value!.Id);
+                InventoryFeedback.Text = InventoryMessage(result.Status, "Orden de compra creada.");
             }
+            else if (result.Status is InventoryStatus.Invalid or InventoryStatus.NotFound or InventoryStatus.VersionConflict or InventoryStatus.Denied)
+                pendingPurchaseOrder = null;
         });
     }
 
@@ -198,40 +241,95 @@ public sealed partial class MainWindow
     {
         if (!initialized) return;
         selectedPurchaseOrder = (PurchaseOrderList.SelectedItem as PurchaseOrderDisplay)?.Order;
+        PurchaseReceiveLineInput.ItemsSource = null;
+        PurchaseReceiveQtyInput.Text = "";
         if (selectedPurchaseOrder is null) { PurchaseOrderDetails.Text = ""; return; }
-        PurchaseOrderDetails.Text = string.Join("\n", selectedPurchaseOrder.Lines.Select(x =>
-            $"{x.Sku} · {x.ProductName} · {x.ReceivedQuantity:G29}/{x.OrderedQuantity:G29} {x.PurchaseUnit} · {x.UnitCostPerPurchaseUnit.ToString("C2", culture)}"));
-        PurchaseReceiveQtyInput.Text = selectedPurchaseOrder.Lines.Count == 1
-            ? (selectedPurchaseOrder.Lines[0].OrderedQuantity - selectedPurchaseOrder.Lines[0].ReceivedQuantity).ToString(culture) : "1";
+        var order = selectedPurchaseOrder;
+        PurchaseOrderDetails.Text = string.Join("\n", order.Lines.Select(x =>
+            $"{x.Sku} · {x.ProductName} · {x.ReceivedQuantity:G29}/{x.OrderedQuantity:G29} {x.PurchaseUnit} · {x.UnitCostPerPurchaseUnit.ToString("C2", culture)}"))
+            + $"\nTotal neto ordenado: {order.Lines.Sum(x => x.OrderedQuantity * x.UnitCostPerPurchaseUnit).ToString("C2", culture)}"
+            + (order.CancellationReason is null ? "" : $"\nCancelada: {order.CancellationReason}");
+        if (order.Status is PurchaseOrderStatus.Open or PurchaseOrderStatus.PartiallyReceived)
+        {
+            var rows = order.Lines.Where(x => x.ReceivedQuantity < x.OrderedQuantity).Select(x => new ReceiveLineDisplay(x)).ToArray();
+            PurchaseReceiveLineInput.ItemsSource = rows;
+            PurchaseReceiveLineInput.SelectedIndex = rows.Length > 0 ? 0 : -1;
+        }
+    }
+
+    private void PurchaseReceiveLine_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (!initialized) return;
+        PurchaseReceiveQtyInput.Text = PurchaseReceiveLineInput.SelectedItem is ReceiveLineDisplay row
+            ? (row.Line.OrderedQuantity - row.Line.ReceivedQuantity).ToString(culture) : "";
     }
 
     private async void PurchaseReceive_Click(object sender, RoutedEventArgs args)
     {
-        if (!inventoryCanManage || inventoryBusy || selectedPurchaseOrder is null) return;
-        if (selectedPurchaseOrder.Lines.Count != 1)
-        { InventoryFeedback.Text = "Este primer formulario recibe órdenes de una línea. La API admite órdenes multilínea."; return; }
-        if (!TryInventoryNumber(PurchaseReceiveQtyInput.Text, out var quantity) || quantity <= 0)
-        { InventoryFeedback.Text = "Ingresa una cantidad recibida positiva."; return; }
-        var order = selectedPurchaseOrder;
-        var line = order.Lines[0];
-        var receiptKey = $"{order.Id:N}|{line.Id:N}|{quantity.ToString("G29", CultureInfo.InvariantCulture)}";
-        if (pendingReceiptKey != receiptKey)
-        {
-            pendingReceiptKey = receiptKey;
-            pendingReceiptId = Guid.NewGuid();
-        }
-        var command = new ReceiptCommand(pendingReceiptId!.Value, order.Id, new ReceiptLineDraft[] { new(line.Id, quantity) }, DateTimeOffset.UtcNow);
-        await RunInventoryAsync(async (service, token) =>
+        if (!inventoryCanManage || inventoryBusy) return;
+        if (pendingPurchaseReceipt is not null) { await SendReceiptAsync(pendingPurchaseReceipt); return; }
+        if (selectedPurchaseOrder is not { } order || PurchaseReceiveLineInput.SelectedItem is not ReceiveLineDisplay row ||
+            !TryInventoryNumber(PurchaseReceiveQtyInput.Text, out var quantity) || quantity <= 0 ||
+            quantity > row.Line.OrderedQuantity - row.Line.ReceivedQuantity)
+        { InventoryFeedback.Text = "Selecciona una partida y una cantidad positiva no mayor a la pendiente."; return; }
+        await SendReceiptAsync(new(Guid.NewGuid(), order.Id, [new(row.Line.Id, quantity)], DateTimeOffset.UtcNow));
+    }
+
+    private async void PurchaseReceiveAll_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy) return;
+        if (pendingPurchaseReceipt is not null) { await SendReceiptAsync(pendingPurchaseReceipt); return; }
+        if (selectedPurchaseOrder is not { } order || order.Status is not (PurchaseOrderStatus.Open or PurchaseOrderStatus.PartiallyReceived)) return;
+        var lines = order.Lines.Where(x => x.ReceivedQuantity < x.OrderedQuantity)
+            .Select(x => new ReceiptLineDraft(x.Id, x.OrderedQuantity - x.ReceivedQuantity)).ToArray();
+        if (lines.Length == 0) return;
+        var dialog = new ContentDialog { XamlRoot = ShellRoot.XamlRoot, Title = "Confirmar recepción completa",
+            Content = $"Registrar las cantidades pendientes de las {lines.Length} partidas de {order.Number}. Solo confirma mercancía físicamente recibida.",
+            PrimaryButtonText = "Registrar recepción", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        await SendReceiptAsync(new(Guid.NewGuid(), order.Id, lines, DateTimeOffset.UtcNow));
+    }
+
+    private Task SendReceiptAsync(ReceiptCommand command)
+    {
+        pendingPurchaseReceipt ??= command;
+        return RunInventoryAsync(async (service, token) =>
         {
             var result = await Task.Run(() => service.ReceiveAsync(token, command));
             if (token != sessionToken) return;
             InventoryFeedback.Text = InventoryMessage(result.Status, "Recepción registrada y existencias actualizadas.");
             if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
             {
-                pendingReceiptId = null;
-                pendingReceiptKey = null;
+                pendingPurchaseReceipt = null;
+                await RefreshInventoryAsync(service, token);
+                InventoryFeedback.Text = InventoryMessage(result.Status, "Recepción registrada y existencias actualizadas.");
+            }
+            else if (result.Status is InventoryStatus.Invalid or InventoryStatus.NotFound or InventoryStatus.Conflict or InventoryStatus.Denied)
+                pendingPurchaseReceipt = null;
+        });
+    }
+
+    private async void PurchaseCancel_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || pendingPurchaseReceipt is not null ||
+            selectedPurchaseOrder is not { Status: PurchaseOrderStatus.Open } order ||
+            string.IsNullOrWhiteSpace(PurchaseCancelReason.Text))
+        { InventoryFeedback.Text = "Selecciona una orden abierta sin recepciones e indica el motivo."; return; }
+        var why = PurchaseCancelReason.Text.Trim();
+        var dialog = new ContentDialog { XamlRoot = ShellRoot.XamlRoot, Title = "Cancelar orden de compra",
+            Content = $"Cancelar {order.Number}. No cambia existencias ni elimina el historial.",
+            PrimaryButtonText = "Cancelar orden", CloseButtonText = "Conservar orden", DefaultButton = ContentDialogButton.Close };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        await RunInventoryAsync(async (service, token) =>
+        {
+            var result = await Task.Run(() => service.CancelOrderAsync(token, order.Id, why));
+            if (token != sessionToken) return;
+            if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
+            {
+                PurchaseCancelReason.Text = "";
                 await RefreshInventoryAsync(service, token);
             }
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Orden cancelada. Historial conservado.");
         });
     }
 
