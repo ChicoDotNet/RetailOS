@@ -14,14 +14,9 @@ New-Item -ItemType Directory -Path $payload -Force | Out-Null
 Copy-Item (Join-Path $source '*') -Destination $payload -Recurse -Force
 if ($PublisherCatalogUrl -and !$PublisherPublicKeyPath) { throw 'A publisher public key is required for online catalogs.' }
 if ($PublisherPublicKeyPath) {
-    $pem = [IO.File]::ReadAllText((Resolve-Path $PublisherPublicKeyPath).Path).Trim()
-    if ($pem -notmatch '\A-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----\z' -or $pem -match 'PRIVATE KEY') { throw 'Expected SPKI public key only.' }
-    $rsa = [Security.Cryptography.RSA]::Create()
-    try {
-        $rsa.ImportFromPem($pem)
-        if ($rsa.KeySize -lt 2048) { throw 'Publisher RSA key is too small.' }
-        [IO.File]::WriteAllText((Join-Path $payload 'publisher-public.spki'), $rsa.ExportSubjectPublicKeyInfoPem())
-    } finally { $rsa.Dispose() }
+    # Use managed CLI: PowerShell cannot reliably invoke ReadOnlySpan-based PEM import overloads.
+    & dotnet run --project (Join-Path $root 'tools/RetailOS.Tools.IndustryPackages') -c Release -- normalize-public-key (Resolve-Path $PublisherPublicKeyPath).Path (Join-Path $payload 'publisher-public.spki')
+    if ($LASTEXITCODE -ne 0) { throw 'Publisher public key validation failed.' }
 }
 if ($PublisherCatalogUrl) {
     $uri = [uri]$PublisherCatalogUrl
