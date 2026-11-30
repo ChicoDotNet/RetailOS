@@ -16,6 +16,10 @@ public sealed record PurchaseOrderInfo(Guid Id, string Number, Guid SupplierId, 
     PurchaseOrderStatus Status, IReadOnlyList<PurchaseOrderLineInfo> Lines, DateTimeOffset CreatedAtUtc);
 public sealed record ReceiptLineDraft(Guid OrderLineId, decimal Quantity);
 public sealed record ReceiptCommand(Guid ReceiptId, Guid OrderId, IReadOnlyList<ReceiptLineDraft> Lines, DateTimeOffset ReceivedAtUtc);
+public sealed record PurchaseReceiptLineInfo(Guid OrderLineId, Guid ProductId, string Sku, string ProductName,
+    decimal PurchaseQuantity, decimal StockQuantity, string StockUnit);
+public sealed record PurchaseReceiptInfo(Guid Id, Guid OrderId, DateTimeOffset ReceivedAtUtc,
+    IReadOnlyList<PurchaseReceiptLineInfo> Lines);
 public sealed record StockAdjustmentDraft(Guid MovementId, Guid ProductId, int ProductVersion,
     InventoryMovementKind Kind, decimal Quantity, decimal? CostPerStockUnit, string Reason, DateTimeOffset OccurredAtUtc);
 public sealed record StockInfo(Guid ProductId, string Sku, string ProductName, string Unit, string Warehouse,
@@ -36,6 +40,8 @@ public interface IInventoryPurchasingRepository
     Task<InventoryResult<PurchaseOrderInfo>> CreateOrderAsync(CatalogActor actor, Guid branchId, PurchaseOrderDraft draft, CancellationToken ct = default);
     /// <summary>Lists purchase orders in the branch.</summary>
     Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default);
+    /// <summary>Lists purchase receipts and their product quantities for one order in the authenticated branch.</summary>
+    Task<IReadOnlyList<PurchaseReceiptInfo>> ListReceiptsAsync(Guid tenantId, Guid branchId, Guid orderId, CancellationToken ct = default);
     /// <summary>Records a purchase receipt and corresponding stock movements, using the receipt identifier to prevent duplication.</summary>
     Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default);
     /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
