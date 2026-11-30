@@ -125,6 +125,7 @@ public static class MexicanIndustryCatalog
         (new("mx.generic.sharpener", "Sacapuntas", "pza"), ["stationery"]),
     ];
 
+    /// <summary>Returns the first enabled industry department associated with the template.</summary>
     public static string SuggestedDepartment(string templateId, IEnumerable<string> enabledModules)
     {
         var selected = new HashSet<string>(enabledModules, StringComparer.Ordinal);

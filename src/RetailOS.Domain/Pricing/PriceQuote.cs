@@ -6,6 +6,7 @@ public sealed record PriceQuote(decimal CostPerSaleUnit, decimal NetPrice, decim
 /// <summary>All prices and costs are net, in one currency, before transferred taxes.</summary>
 public static class PriceQuoteCalculator
 {
+    /// <summary>Calculates a selling price from cost, unit conversion and price policy.</summary>
     public static PriceQuote Calculate(decimal costPerStockUnit, decimal stockUnitsPerSaleUnit,
         PriceMethod method, decimal value, decimal increment, decimal minimumMargin)
     {
@@ -44,6 +45,7 @@ public sealed record PriceResolution(PriceResolutionStatus Status, PriceRule? Ru
 
 public static class PriceRuleResolver
 {
+    /// <summary>Selects the applicable price rule for the requested list, branch, quantity and time.</summary>
     public static PriceResolution Resolve(IEnumerable<PriceRule> rules, Guid priceListId, Guid branchId,
         decimal saleQuantity, DateTimeOffset now)
     {

@@ -5,6 +5,7 @@ public enum TenderKind { Cash = 1, Card = 2, Transfer = 3 }
 public sealed record Tender(TenderKind Kind, decimal Amount, string? ExternalReference = null);
 public sealed record CashSettlement(decimal Total, decimal Tendered, decimal Change, decimal NetCash, decimal NonCash)
 {
+    /// <summary>Calculates payment coverage and change for the sale total and tenders.</summary>
     public static CashSettlement Calculate(decimal total, IReadOnlyList<Tender> tenders)
     {
         MoneyRules.Validate(total, nameof(total), positive: true);
@@ -37,6 +38,7 @@ public sealed record CashSettlement(decimal Total, decimal Tendered, decimal Cha
 
 public sealed record CashDrawerSummary(decimal OpeningFloat, decimal CashSales, decimal CashRefunds, decimal CashIn, decimal CashOut, decimal Expected, decimal Counted, decimal Difference)
 {
+    /// <summary>Calculates the expected drawer balance and difference against the counted cash.</summary>
     public static CashDrawerSummary Close(decimal openingFloat, decimal cashSales, decimal cashRefunds,
         decimal cashIn, decimal cashOut, decimal counted)
     {
