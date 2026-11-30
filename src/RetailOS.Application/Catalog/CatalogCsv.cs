@@ -22,7 +22,7 @@ public static class CatalogCsv
     }
 
     /// <summary>Parses and validates a CSV draft without writing any products or prices.</summary>
-    public static CsvPreview Preview(string text)
+    public static CsvPreview Preview(string text, IReadOnlyList<MasterProductTemplate>? trustedTemplates = null)
     {
         var rows = new List<CsvProductRow>();
         var issues = new List<CsvIssue>();
@@ -41,7 +41,7 @@ public static class CatalogCsv
             if (!isExtended && (header is null || !header.SequenceEqual(basic, StringComparer.OrdinalIgnoreCase)))
                 return new(rows, [new(1, "Encabezados esperados: sku,nombre,departamento,unidad,codigo,costo,precio; opcionalmente añadir plantilla,existencia,mayoreo,cantidad_mayoreo.")]);
             var masterIds = new HashSet<string>(StringComparer.Ordinal);
-            var templates = MexicanIndustryCatalog.SelectProducts(MexicanIndustryCatalog.Modules.Select(x => x.Id)).ToDictionary(x => x.Id, StringComparer.Ordinal);
+            var templates = (trustedTemplates ?? MexicanIndustryCatalog.SelectProducts(MexicanIndustryCatalog.Modules.Select(x => x.Id))).ToDictionary(x => x.Id, StringComparer.Ordinal);
             while (!parser.EndOfData)
             {
                 var line = checked((int)parser.LineNumber);
