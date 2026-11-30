@@ -228,6 +228,32 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
     }
 
     /// <inheritdoc/>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseCostObservation>>> ListPurchaseCostsAsync(Guid tenantId, Guid branchId,
+        Guid productId, int limit, CancellationToken ct = default)
+    {
+        if (limit is < 1 or > 500) return new(InventoryStatus.Invalid, null);
+        await using var db = store.CreateContext();
+        if (!await db.CatalogProducts.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == productId, ct))
+            return new(InventoryStatus.NotFound, null);
+        var rows = await (from r in db.PurchaseReceiptLines.AsNoTracking()
+                          join h in db.PurchaseReceipts.AsNoTracking()
+                            on new { r.TenantId, r.BranchId, r.ReceiptId } equals new { h.TenantId, h.BranchId, h.ReceiptId }
+                          join l in db.PurchaseOrderLines.AsNoTracking()
+                            on new { r.TenantId, r.BranchId, r.OrderId, LineId = r.OrderLineId }
+                            equals new { l.TenantId, l.BranchId, l.OrderId, l.LineId }
+                          join o in db.PurchaseOrders.AsNoTracking()
+                            on new { r.TenantId, r.BranchId, Id = r.OrderId } equals new { o.TenantId, o.BranchId, o.Id }
+                          join s in db.Suppliers.AsNoTracking()
+                            on new { o.TenantId, Id = o.SupplierId } equals new { s.TenantId, s.Id }
+                          where r.TenantId == tenantId && r.BranchId == branchId && r.ProductId == productId
+                          select new PurchaseCostObservation(r.ReceiptId, r.OrderId, s.Id, s.Name, h.CreatedAtUtc,
+                              l.ProductVersion, l.PurchaseUnitSymbol, l.PurchaseFactorToStock, r.PurchaseQuantity, r.StockQuantity,
+                              l.UnitCostPerPurchaseUnit, r.UnitCostPerStockUnit)).ToListAsync(ct);
+        return new(InventoryStatus.Success, rows.OrderByDescending(x => x.RecordedAtUtc)
+            .ThenBy(x => x.ReceiptId).Take(limit).ToArray());
+    }
+
+    /// <inheritdoc/>
     public async Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default)
     {
         ValidateScope(scope, actor);

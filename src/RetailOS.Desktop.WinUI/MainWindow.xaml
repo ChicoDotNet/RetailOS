@@ -230,6 +230,9 @@
          <Button Content="Registrar movimiento" Click="StockAdjust_Click"/>
          <TextBlock Text="Kárdex reciente" FontWeight="SemiBold"/>
          <ListView x:Name="StockLedgerList" MaxHeight="220" DisplayMemberPath="Label"/>
+         <TextBlock Text="Costos históricos por proveedor (100 recepciones recientes)" FontWeight="SemiBold"/>
+         <TextBlock Text="Solo mercancía recibida, neto antes de impuestos. Compara unidades y versión del producto antes de interpretar los costos." TextWrapping="Wrap"/>
+         <ListView x:Name="PurchaseCostHistoryList" MaxHeight="220" AutomationProperties.Name="Historial de costos de compra"/>
         </StackPanel>
        </Border>
        <TextBlock Text="Primer almacén: Principal. Cuentas por pagar netas de entrenamiento; no incluye CFDI, impuestos, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

@@ -29,6 +29,10 @@ public sealed record PurchaseReceiptInfo(Guid Id, Guid OrderId, DateTimeOffset R
 {
     public decimal NetTotal => decimal.Round(Lines.Sum(x => x.NetTotal), 2, MidpointRounding.AwayFromZero);
 }
+/// <summary>Historical received cost in the purchase and stock units frozen at reception, before taxes.</summary>
+public sealed record PurchaseCostObservation(Guid ReceiptId, Guid OrderId, Guid SupplierId, string SupplierName,
+    DateTimeOffset RecordedAtUtc, int ProductVersion, string PurchaseUnit, decimal PurchaseFactorToStock,
+    decimal PurchaseQuantity, decimal StockQuantity, decimal UnitCostPerPurchaseUnit, decimal UnitCostPerStockUnit);
 public sealed record StockAdjustmentDraft(Guid MovementId, Guid ProductId, int ProductVersion,
     InventoryMovementKind Kind, decimal Quantity, decimal? CostPerStockUnit, string Reason, DateTimeOffset OccurredAtUtc);
 public sealed record StockInfo(Guid ProductId, string Sku, string ProductName, string Unit, string Warehouse,
@@ -55,6 +59,9 @@ public interface IInventoryPurchasingRepository
     Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default);
     /// <summary>Lists recorded receipts of an order in the specified tenant and branch.</summary>
     Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(Guid tenantId, Guid branchId, Guid orderId, CancellationToken ct = default);
+    /// <summary>Lists recent actual receipt costs for the product and authorized branch, newest first.</summary>
+    Task<InventoryResult<IReadOnlyList<PurchaseCostObservation>>> ListPurchaseCostsAsync(Guid tenantId, Guid branchId,
+        Guid productId, int limit, CancellationToken ct = default);
     /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
     Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default);
     /// <summary>Retrieves the stock balance of a product in the branch.</summary>

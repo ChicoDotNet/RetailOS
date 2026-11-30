@@ -69,6 +69,7 @@ public sealed partial class MainWindow
             PurchaseSupplierInput.ItemsSource = null;
             PurchaseOrderList.ItemsSource = null;
             StockLedgerList.ItemsSource = null;
+            PurchaseCostHistoryList.ItemsSource = null;
             StockResult.Text = "";
         }
         if (session is null) InventoryFeedback.Text = "Inicia sesión como propietario o encargado para administrar compras e inventario.";
@@ -377,10 +378,13 @@ public sealed partial class MainWindow
     {
         var stock = await Task.Run(() => service.GetStockAsync(token, product.Product.Id));
         var ledger = await Task.Run(() => service.GetLedgerAsync(token, product.Product.Id));
+        var costs = await Task.Run(() => service.ListPurchaseCostsAsync(token, product.Product.Id, 100));
         if (token != sessionToken) return;
         if (stock.Value is null) { StockResult.Text = InventoryMessage(stock.Status, "Existencias disponibles."); return; }
         StockResult.Text = $"{stock.Value.Sku} · {stock.Value.ProductName}\nExistencia: {stock.Value.Quantity:G29} {stock.Value.Unit}\n{stock.Value.Warehouse}";
         StockLedgerList.ItemsSource = ledger.Value?.Select(x => new StockMovementDisplay(x)).ToArray();
+        PurchaseCostHistoryList.ItemsSource = costs.Value?.Select(x =>
+            $"{x.RecordedAtUtc.LocalDateTime:g} · {x.SupplierName} · {x.PurchaseQuantity:G29} {x.PurchaseUnit} × {x.UnitCostPerPurchaseUnit.ToString("C2", culture)} · {x.UnitCostPerStockUnit.ToString("0.####", culture)} MXN/unidad histórica de almacén · v{x.ProductVersion}").ToArray();
     }
 
     private async void StockAdjust_Click(object sender, RoutedEventArgs args)

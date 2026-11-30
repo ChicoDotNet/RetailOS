@@ -321,4 +321,30 @@ public sealed class LocalInventoryPurchasingTests
         Assert.IsNull(recovered.CancelledBy);
         Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, order.Id, "No procede")).Status);
     }
+
+    /// <summary>Cost history uses actual receipts from multiple suppliers, ignores open orders and enforces branch authorization.</summary>
+    [TestMethod]
+    public async Task PurchaseCostHistoryShowsReceivedCostsFromDifferentSuppliers()
+    {
+        var (identity, _, service, store, owner, _, product) = await Setup();
+        var a = (await service.CreateSupplierAsync(owner, Supplier("Proveedor A"))).Value!;
+        var b = (await service.CreateSupplierAsync(owner, Supplier("Proveedor B"))).Value!;
+        var one = (await service.CreateOrderAsync(owner, Order(product, a.Id, 2m, 240m))).Value!;
+        var two = (await service.CreateOrderAsync(owner, Order(product, b.Id, 1m, 216m))).Value!;
+        _ = await service.CreateOrderAsync(owner, Order(product, b.Id, 1m, 120m));
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), one.Id, [new(one.Lines[0].Id, 1m)], default))).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), two.Id, [new(two.Lines[0].Id, 1m)], default))).Status);
+        var costs = (await service.ListPurchaseCostsAsync(owner, product.Product.Id)).Value!;
+        Assert.AreEqual(2, costs.Count);
+        Assert.AreEqual(20m, costs.Single(x => x.SupplierId == a.Id).UnitCostPerStockUnit);
+        Assert.AreEqual(18m, costs.Single(x => x.SupplierId == b.Id).UnitCostPerStockUnit);
+        Assert.AreEqual(1, (await service.ListPurchaseCostsAsync(owner, product.Product.Id, 1)).Value!.Count);
+        Assert.AreEqual(InventoryStatus.Invalid, (await service.ListPurchaseCostsAsync(owner, product.Product.Id, 0)).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await service.ListPurchaseCostsAsync(cashier.Token, product.Product.Id)).Status);
+        Assert.AreEqual(24m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+    }
 }

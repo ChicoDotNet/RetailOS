@@ -86,6 +86,16 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
         return await repository.ListReceiptsAsync(session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, orderId, ct);
     }
 
+    /// <summary>Returns up to 500 historical receipt costs, not unreceived purchase quotations, for the authorized branch.</summary>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseCostObservation>>> ListPurchaseCostsAsync(string token, Guid productId, int limit = 100, CancellationToken ct = default)
+    {
+        var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (session is null) return new(InventoryStatus.Denied, null);
+        if (productId == Guid.Empty || limit is < 1 or > 500) return new(InventoryStatus.Invalid, null);
+        return await repository.ListPurchaseCostsAsync(session.Installation.Scope.TenantId,
+            session.Installation.Scope.BranchId, productId, limit, ct);
+    }
+
     /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
     public async Task<InventoryResult<StockInfo>> AdjustAsync(string token, StockAdjustmentDraft draft, CancellationToken ct = default)
     {
