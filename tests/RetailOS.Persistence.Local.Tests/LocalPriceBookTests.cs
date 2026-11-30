@@ -16,7 +16,11 @@ public sealed class LocalPriceBookTests
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-prices-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic owner password";
     private static readonly DateTimeOffset Now = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
-    private sealed class FixedClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
+    private sealed class FixedClock : TimeProvider
+    {
+        /// <summary>Returns the fixed timestamp for price validity tests.</summary>
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
     /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 

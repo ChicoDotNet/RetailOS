@@ -13,6 +13,7 @@ public sealed class LocalCashShiftTests
     private const string Password = "synthetic shift owner passphrase";
     /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    /// <summary>Verifies persistence of a cash shift and rejection of duplicate openings and negative cash balance.</summary>
     [TestMethod]
     public async Task ShiftSurvivesRestartAndPreventsDuplicateOpenAndNegativeDrawer()
     {
