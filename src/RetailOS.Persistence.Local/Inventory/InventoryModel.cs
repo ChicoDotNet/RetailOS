@@ -39,6 +39,7 @@ internal static class InventoryModel
         modelBuilder.Entity<PurchaseOrderRow>(b =>
         {
             b.ToTable("PurchaseOrders");
+            b.HasIndex(x => new { x.TenantId, x.SupplierId });
             b.HasKey(x => new { x.TenantId, x.BranchId, x.Id });
             b.Property(x => x.TenantId).HasColumnType("TEXT");
             b.Property(x => x.BranchId).HasColumnType("TEXT");
@@ -56,6 +57,7 @@ internal static class InventoryModel
         modelBuilder.Entity<PurchaseOrderLineRow>(b =>
         {
             b.ToTable("PurchaseOrderLines");
+            b.HasIndex(x => new { x.TenantId, x.ProductId });
             b.HasKey(x => new { x.TenantId, x.BranchId, x.OrderId, x.LineId });
             b.Property(x => x.TenantId).HasColumnType("TEXT");
             b.Property(x => x.BranchId).HasColumnType("TEXT");
@@ -75,6 +77,7 @@ internal static class InventoryModel
         modelBuilder.Entity<InventoryBalanceRow>(b =>
         {
             b.ToTable("InventoryBalances");
+            b.HasIndex(x => new { x.TenantId, x.ProductId });
             b.HasKey(x => new { x.TenantId, x.BranchId, x.WarehouseId, x.ProductId });
             b.Property(x => x.TenantId).HasColumnType("TEXT");
             b.Property(x => x.BranchId).HasColumnType("TEXT");
@@ -89,6 +92,7 @@ internal static class InventoryModel
         modelBuilder.Entity<StockLedgerRow>(b =>
         {
             b.ToTable("StockLedger");
+            b.HasIndex(x => new { x.TenantId, x.ProductId });
             b.HasKey(x => new { x.TenantId, x.BranchId, x.MovementId });
             b.Property(x => x.TenantId).HasColumnType("TEXT");
             b.Property(x => x.BranchId).HasColumnType("TEXT");
@@ -123,11 +127,14 @@ internal static class InventoryModel
         modelBuilder.Entity<PurchaseReceiptLineRow>(b =>
         {
             b.ToTable("PurchaseReceiptLines");
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.MovementId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.OrderId, x.OrderLineId });
             b.HasKey(x => new { x.TenantId, x.BranchId, x.ReceiptId, x.LineId });
             b.Property(x => x.TenantId).HasColumnType("TEXT");
             b.Property(x => x.BranchId).HasColumnType("TEXT");
             b.Property(x => x.ReceiptId).HasColumnType("TEXT");
             b.Property(x => x.LineId).HasColumnType("TEXT");
+            b.Property(x => x.OrderId).HasColumnType("TEXT");
             b.Property(x => x.OrderLineId).HasColumnType("TEXT");
             b.Property(x => x.ProductId).HasColumnType("TEXT");
             b.Property(x => x.PurchaseQuantity).HasColumnType("TEXT");

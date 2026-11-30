@@ -91,8 +91,9 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
     public async Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default)
     {
         await using var db = store.CreateContext();
-        var ids = await db.PurchaseOrders.AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId)
-            .OrderByDescending(x => x.CreatedAtUtc).Take(100).Select(x => x.Id).ToListAsync(ct);
+        var candidates = await db.PurchaseOrders.AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId)
+            .Select(x => new { x.Id, x.CreatedAtUtc }).ToListAsync(ct);
+        var ids = candidates.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).Take(100).Select(x => x.Id).ToList();
         var result = new List<PurchaseOrderInfo>(ids.Count);
         foreach (var id in ids) result.Add(await GetOrderInfoAsync(db, tenantId, branchId, id, ct));
         return result;
@@ -225,10 +226,11 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         if (warehouse is null) return [];
         var product = await db.CatalogProducts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, ct);
         if (product is null) return [];
-        return await db.StockLedger.AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId &&
-            x.WarehouseId == warehouse.Id && x.ProductId == productId).OrderByDescending(x => x.OccurredAtUtc)
-            .Take(limit).Select(x => new StockMovementInfo(x.MovementId, (InventoryMovementKind)x.Kind,
-                x.QuantityDelta, product.StockSymbol, x.CostPerStockUnit, x.ReferenceId, x.Reason, x.ActorId, x.OccurredAtUtc)).ToListAsync(ct);
+        var rows = await db.StockLedger.AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId &&
+            x.WarehouseId == warehouse.Id && x.ProductId == productId).ToListAsync(ct);
+        return rows.OrderByDescending(x => x.OccurredAtUtc).ThenBy(x => x.MovementId).Take(limit)
+            .Select(x => new StockMovementInfo(x.MovementId, (InventoryMovementKind)x.Kind,
+                x.QuantityDelta, product.StockSymbol, x.CostPerStockUnit, x.ReferenceId, x.Reason, x.ActorId, x.OccurredAtUtc)).ToArray();
     }
 
     private static async Task<InventoryStatus> ApplyStockAsync(LocalDbContext db, BranchScope scope, Guid warehouseId,

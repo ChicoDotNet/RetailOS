@@ -153,6 +153,12 @@ public sealed class AddInventoryPurchasing : Migration
         m.CreateIndex("IX_PurchaseOrderLines_TenantId_BranchId_ProductId", "PurchaseOrderLines", new[] { "TenantId", "BranchId", "ProductId" });
         m.CreateIndex("IX_StockLedger_TenantId_BranchId_WarehouseId_ProductId_OccurredAtUtc", "StockLedger", new[] { "TenantId", "BranchId", "WarehouseId", "ProductId", "OccurredAtUtc" });
         m.CreateIndex("IX_PurchaseReceipts_TenantId_BranchId_OrderId", "PurchaseReceipts", new[] { "TenantId", "BranchId", "OrderId" });
+        m.CreateIndex("IX_PurchaseOrders_TenantId_SupplierId", "PurchaseOrders", new[] { "TenantId", "SupplierId" });
+        m.CreateIndex("IX_PurchaseOrderLines_TenantId_ProductId", "PurchaseOrderLines", new[] { "TenantId", "ProductId" });
+        m.CreateIndex("IX_InventoryBalances_TenantId_ProductId", "InventoryBalances", new[] { "TenantId", "ProductId" });
+        m.CreateIndex("IX_StockLedger_TenantId_ProductId", "StockLedger", new[] { "TenantId", "ProductId" });
+        m.CreateIndex("IX_PurchaseReceiptLines_TenantId_BranchId_OrderId_OrderLineId", "PurchaseReceiptLines", new[] { "TenantId", "BranchId", "OrderId", "OrderLineId" });
+        m.CreateIndex("IX_PurchaseReceiptLines_TenantId_BranchId_MovementId", "PurchaseReceiptLines", new[] { "TenantId", "BranchId", "MovementId" });
     }
 
     protected override void Down(MigrationBuilder m)
@@ -218,6 +224,7 @@ internal static class InventoryMigrationModel
             b.HasKey("TenantId", "BranchId", "Id");
             b.HasIndex("TenantId", "BranchId", "Number").IsUnique();
             b.HasIndex("TenantId", "BranchId", "SupplierId");
+            b.HasIndex("TenantId", "SupplierId");
             b.ToTable("PurchaseOrders");
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseOrderLineRow", b =>
@@ -235,6 +242,7 @@ internal static class InventoryMigrationModel
             b.Property<decimal>("UnitCostPerPurchaseUnit").HasColumnType("TEXT");
             b.HasKey("TenantId", "BranchId", "OrderId", "LineId");
             b.HasIndex("TenantId", "BranchId", "ProductId");
+            b.HasIndex("TenantId", "ProductId");
             b.ToTable("PurchaseOrderLines");
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.InventoryBalanceRow", b =>
@@ -247,6 +255,7 @@ internal static class InventoryMigrationModel
             b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("TEXT");
             b.Property<int>("Version").IsConcurrencyToken().HasColumnType("INTEGER");
             b.HasKey("TenantId", "BranchId", "WarehouseId", "ProductId");
+            b.HasIndex("TenantId", "ProductId");
             b.ToTable("InventoryBalances");
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.StockLedgerRow", b =>
@@ -265,6 +274,7 @@ internal static class InventoryMigrationModel
             b.Property<DateTimeOffset>("OccurredAtUtc").HasColumnType("TEXT");
             b.HasKey("TenantId", "BranchId", "MovementId");
             b.HasIndex("TenantId", "BranchId", "WarehouseId", "ProductId", "OccurredAtUtc");
+            b.HasIndex("TenantId", "ProductId");
             b.ToTable("StockLedger");
         });
         modelBuilder.Entity("RetailOS.Persistence.Local.Inventory.PurchaseReceiptRow", b =>
@@ -294,6 +304,8 @@ internal static class InventoryMigrationModel
             b.Property<decimal>("UnitCostPerStockUnit").HasColumnType("TEXT");
             b.Property<Guid>("MovementId").HasColumnType("TEXT");
             b.HasKey("TenantId", "BranchId", "ReceiptId", "LineId");
+            b.HasIndex("TenantId", "BranchId", "OrderId", "OrderLineId");
+            b.HasIndex("TenantId", "BranchId", "MovementId");
             b.ToTable("PurchaseReceiptLines");
         });
 
