@@ -12,4 +12,5 @@
   <Project Path="tools/RetailOS.Tools.IndustryPackages/RetailOS.Tools.IndustryPackages.csproj" />
   <Project Path="src/RetailOS.BranchService/RetailOS.BranchService.csproj" />
   <Project Path="tests/RetailOS.Desktop.WinForms.Tests/RetailOS.Desktop.WinForms.Tests.csproj" />
+  <Project Path="tools/RetailOS.Tools.BranchSeed/RetailOS.Tools.BranchSeed.csproj" />
 </Solution>
