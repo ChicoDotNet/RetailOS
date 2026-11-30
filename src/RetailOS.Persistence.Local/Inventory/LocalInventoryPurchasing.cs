@@ -209,6 +209,25 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
     }
 
     /// <inheritdoc/>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(Guid tenantId, Guid branchId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var db = store.CreateContext();
+        if (!await db.PurchaseOrders.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.BranchId == branchId && x.Id == orderId, ct))
+            return new(InventoryStatus.NotFound, null);
+        var headers = await db.PurchaseReceipts.AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId && x.OrderId == orderId).ToListAsync(ct);
+        var lines = await (from r in db.PurchaseReceiptLines.AsNoTracking()
+                           join o in db.PurchaseOrderLines.AsNoTracking()
+                           on new { r.TenantId, r.BranchId, r.OrderId, LineId = r.OrderLineId }
+                           equals new { o.TenantId, o.BranchId, o.OrderId, o.LineId }
+                           where r.TenantId == tenantId && r.BranchId == branchId && r.OrderId == orderId
+                           select new { r.ReceiptId, Info = new PurchaseReceiptLineInfo(r.OrderLineId, r.ProductId, r.PurchaseQuantity,
+                               r.StockQuantity, o.PurchaseUnitSymbol, o.UnitCostPerPurchaseUnit) }).ToListAsync(ct);
+        var lookup = lines.ToLookup(x => x.ReceiptId, x => x.Info);
+        return new(InventoryStatus.Success, headers.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.ReceiptId)
+            .Select(x => new PurchaseReceiptInfo(x.ReceiptId, x.OrderId, x.CreatedAtUtc, x.CreatedBy, lookup[x.ReceiptId].ToArray())).ToArray());
+    }
+
+    /// <inheritdoc/>
     public async Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default)
     {
         ValidateScope(scope, actor);

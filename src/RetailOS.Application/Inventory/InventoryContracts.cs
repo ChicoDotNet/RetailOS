@@ -17,6 +17,18 @@ public sealed record PurchaseOrderInfo(Guid Id, string Number, Guid SupplierId, 
     string? CancellationReason = null, Guid? CancelledBy = null, DateTimeOffset? CancelledAtUtc = null);
 public sealed record ReceiptLineDraft(Guid OrderLineId, decimal Quantity);
 public sealed record ReceiptCommand(Guid ReceiptId, Guid OrderId, IReadOnlyList<ReceiptLineDraft> Lines, DateTimeOffset ReceivedAtUtc);
+/// <summary>Immutable receipt quantities and purchase-unit costs; amounts are net MXN before taxes.</summary>
+public sealed record PurchaseReceiptLineInfo(Guid OrderLineId, Guid ProductId, decimal PurchaseQuantity, decimal StockQuantity,
+    string PurchaseUnit, decimal UnitCostPerPurchaseUnit)
+{
+    public decimal NetTotal => PurchaseQuantity * UnitCostPerPurchaseUnit;
+}
+/// <summary>Recorded receipt, not a supplier invoice or payment obligation.</summary>
+public sealed record PurchaseReceiptInfo(Guid Id, Guid OrderId, DateTimeOffset RecordedAtUtc, Guid RecordedBy,
+    IReadOnlyList<PurchaseReceiptLineInfo> Lines)
+{
+    public decimal NetTotal => decimal.Round(Lines.Sum(x => x.NetTotal), 2, MidpointRounding.AwayFromZero);
+}
 public sealed record StockAdjustmentDraft(Guid MovementId, Guid ProductId, int ProductVersion,
     InventoryMovementKind Kind, decimal Quantity, decimal? CostPerStockUnit, string Reason, DateTimeOffset OccurredAtUtc);
 public sealed record StockInfo(Guid ProductId, string Sku, string ProductName, string Unit, string Warehouse,
@@ -41,6 +53,8 @@ public interface IInventoryPurchasingRepository
     Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default);
     /// <summary>Records a purchase receipt and corresponding stock movements, using the receipt identifier to prevent duplication.</summary>
     Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default);
+    /// <summary>Lists recorded receipts of an order in the specified tenant and branch.</summary>
+    Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(Guid tenantId, Guid branchId, Guid orderId, CancellationToken ct = default);
     /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
     Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default);
     /// <summary>Retrieves the stock balance of a product in the branch.</summary>

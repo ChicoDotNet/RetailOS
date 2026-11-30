@@ -73,6 +73,15 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
     }
 
+    /// <summary>Lists receipt history and frozen net amounts for an order in the authorized branch.</summary>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(string token, Guid orderId, CancellationToken ct = default)
+    {
+        var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (session is null) return new(InventoryStatus.Denied, null);
+        if (orderId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        return await repository.ListReceiptsAsync(session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, orderId, ct);
+    }
+
     /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
     public async Task<InventoryResult<StockInfo>> AdjustAsync(string token, StockAdjustmentDraft draft, CancellationToken ct = default)
     {
