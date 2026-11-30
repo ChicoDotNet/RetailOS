@@ -421,4 +421,33 @@ public sealed class LocalInventoryPurchasingTests
         var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
         Assert.AreEqual(InventoryStatus.Denied, (await sourcing.SuggestAsync(cashier.Token, p.Id, 30m, 50m, 1m)).Status);
     }
+
+    /// <summary>Withdraws a supplier offer with actor and reason, preserves its history and prevents further selection.</summary>
+    [TestMethod]
+    public async Task WithdrawalExcludesOfferButRetainsItsAuditHistory()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var date = new DateOnly(2026, 11, 30);
+        var draft = new SupplierOfferDraft(Guid.NewGuid(), product.Product.Id, product.Version, supplier.Id,
+            "Q-01", 240m, 1m, date, date.AddDays(30), 2);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.RecordAsync(owner, draft)).Status);
+        Assert.AreEqual(1, (await sourcing.CompareAsync(owner, product.Product.Id, 1m, date)).Value!.Count);
+        Assert.AreEqual(InventoryStatus.Invalid, (await sourcing.WithdrawAsync(owner, draft.Id, "")).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await sourcing.WithdrawAsync(cashier.Token, draft.Id, "Retirada")).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.WithdrawAsync(owner, draft.Id, "Proveedor retiró oferta")).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await sourcing.WithdrawAsync(owner, draft.Id, "Proveedor retiró oferta")).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await sourcing.WithdrawAsync(owner, draft.Id, "Otro motivo")).Status);
+        Assert.AreEqual(0, (await sourcing.CompareAsync(owner, product.Product.Id, 1m, date)).Value!.Count);
+        var archived = (await sourcing.ListAsync(owner, product.Product.Id)).Value!.Single();
+        Assert.AreEqual("Proveedor retiró oferta", archived.WithdrawalReason);
+        Assert.IsNotNull(archived.WithdrawnAtUtc);
+        Assert.IsNotNull(archived.WithdrawnBy);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await sourcing.RecordAsync(owner, draft)).Status);
+        Assert.AreEqual(0, (await sourcing.CompareAsync(owner, product.Product.Id, 1m, date)).Value!.Count);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+    }
 }
