@@ -46,7 +46,7 @@ public sealed class RemotePosSessionTests
             if (path == "/api/v1/prices/lists")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { list }) };
             if (path == "/api/v1/catalog/search")
-                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { entry }) };
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { BranchProductDto.FromEntry(entry) }) };
             if (path == "/api/v1/prices/quote")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new SalePrice(product.Id, 1, ruleId, 1, 25m, false)) };
             if (path == "/api/v1/checkout")

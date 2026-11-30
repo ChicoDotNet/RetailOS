@@ -49,7 +49,7 @@ public sealed class BranchServiceClientTests
             Assert.AreEqual("Bearer", request.Headers.Authorization!.Scheme);
             Assert.AreEqual(userToken, request.Headers.Authorization.Parameter);
             if (request.RequestUri.AbsolutePath == "/api/v1/session/logout") return new(HttpStatusCode.NoContent);
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<RetailOS.Application.Catalog.ProductEntry>()) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<BranchProductDto>()) };
         }), new Uri("https://branch.example.test:7443/"));
         Assert.IsNotNull(await client.PairAsync("ABC"));
         Assert.IsNotNull(await client.LoginAsync("owner", "synthetic password"));

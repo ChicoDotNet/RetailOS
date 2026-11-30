@@ -121,8 +121,11 @@ public sealed class BranchServiceClient : IDisposable
     public void ClearUserSession() => userToken = null;
 
     /// <summary>Searches active catalog products through the authenticated branch server.</summary>
-    public Task<IReadOnlyList<ProductEntry>> SearchAsync(string query, CancellationToken ct = default) =>
-        GetAsync<IReadOnlyList<ProductEntry>>("api/v1/catalog/search?q=" + Uri.EscapeDataString(query ?? ""), ct);
+    public async Task<IReadOnlyList<ProductEntry>> SearchAsync(string query, CancellationToken ct = default)
+    {
+        var rows = await GetAsync<BranchProductDto[]>("api/v1/catalog/search?q=" + Uri.EscapeDataString(query ?? ""), ct);
+        return rows.Select(x => x.ToEntry()).ToArray();
+    }
 
     /// <summary>Lists price lists visible to the authenticated branch user.</summary>
     public Task<IReadOnlyList<PriceListInfo>> PriceListsAsync(CancellationToken ct = default) =>

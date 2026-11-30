@@ -92,7 +92,9 @@ app.MapGet("/api/v1/catalog/search", async (HttpRequest request, string? q, Cata
     var auth = await Authorized(request, access, LocalPermission.ReadCatalog, ct);
     if (auth is null) return Results.Unauthorized();
     var result = await catalog.SearchAsync(auth.Token, q ?? "", false, 100, ct);
-    return result.Status == CatalogStatus.Success ? Results.Ok(result.Value) : Results.BadRequest(new { status = result.Status.ToString() });
+    return result.Status == CatalogStatus.Success
+        ? Results.Ok(result.Value?.Select(BranchProductDto.FromEntry).ToArray())
+        : Results.BadRequest(new { status = result.Status.ToString() });
 });
 
 app.MapGet("/api/v1/prices/lists", async (HttpRequest request, PriceBookService prices, BranchAccessService access, CancellationToken ct) =>
