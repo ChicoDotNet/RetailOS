@@ -38,3 +38,6 @@ Standup de cuatro preguntas: estado de ejecución; avance demostrable desde últ
 
 ## Cadencia incremental (decisión PO 2026-11-29)
 Un turno puede contener múltiples incrementos. No esperar cada ejecución CI para continuar desarrollando cortes independientes o apilados en feature; registrar SHA y deuda de verificación, revisar resultados cuando estén disponibles y corregir regresiones. Mantener pruebas, criterios de aceptación y gates de integración/promoción; no declarar PASS sin evidencia observada.
+
+## Documentación continua (decisión PO)
+Actualizar README, requisitos/roadmap cuando cambie alcance, bitácora de iteración y handoff en el mismo turno. Handoff debe distinguir código, CI observado, QA físico y promoción; consignar rama, PR, commits verificables, comandos, restricciones y próximos cortes. Todo método/constructor público explícito y método de interfaz, incluidas pruebas, requiere XML significativo (`<summary>` o `<inheritdoc/>`). Los miembros sintetizados de records/constructores primarios y propiedades no son métodos explícitos. Verificación sintáctica con Roslyn del SDK fijado, sin paquete externo: `dotnet run --project tools/RetailOS.Tools.XmlDocs -c Release -- .`; forma parte de verify.ps1. La comprobación no evalúa la precisión semántica; revisión humana/QA sigue obligatoria.

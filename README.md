@@ -2,9 +2,11 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** I12: POS de entrenamiento, inventario y respaldo offline; candidato I12.P1–P4 con giros comerciales gratuitos y catálogo maestro. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I12: POS de entrenamiento, inventario y respaldo offline; I12.P1–P4 integrado; candidato I12.P4/P6 con alta atómica de inventario inicial y 201 plantillas genéricas. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
+- [Continuidad de desarrollo: estado, evidencia y siguientes cortes](docs/engineering/handoff.md)
+- [I12 — Alta de inventario y documentación XML](docs/iterations/I12-inventory-onboarding.md)
 - [Visión, alcance y negocio](docs/product/vision.md)
 - [Especificación funcional](docs/product/requirements.md)
 - [Arquitectura y sincronización](docs/architecture/architecture.md)
@@ -28,6 +30,6 @@ Plataforma de operación comercial para México: POS offline-first, administraci
 - [Guía para colaboradores y agentes](AGENTS.md)
 
 ## Desarrollo
-Instala .NET SDK 11.0.100 y PowerShell 7. Ejecuta `pwsh -File scripts/verify.ps1` (restore, build, test y cobertura). Para pruebas rápidas: `dotnet test RetailOS.slnx`. Evidencia en `artifacts/test-results`. En Windows x64, inicia la interfaz con `dotnet run --project src/RetailOS.Desktop.WinUI -c Release`. Para el paquete híbrido de desarrollo en Windows x64: `pwsh -File scripts/run-hybrid.ps1` (requiere WebView2 Evergreen Runtime para el visor). CI requiere confirmación remota; no usar con ventas reales. Las ramas de trabajo parten de dev; feature → dev → main mediante PR y squash. Ver política de integración antes de publicar.
+Instala .NET SDK 11.0.100 y PowerShell 7. Ejecuta `pwsh -File scripts/verify.ps1` (restore, build, test y cobertura). Verificación XML de métodos: `dotnet run --project tools/RetailOS.Tools.XmlDocs -c Release -- .` (también incluida en verify.ps1). Para pruebas rápidas: `dotnet test RetailOS.slnx`. Evidencia en `artifacts/test-results`. En Windows x64, inicia la interfaz con `dotnet run --project src/RetailOS.Desktop.WinUI -c Release`. Para el paquete híbrido de desarrollo en Windows x64: `pwsh -File scripts/run-hybrid.ps1` (requiere WebView2 Evergreen Runtime para el visor). CI requiere confirmación remota; no usar con ventas reales. Las ramas de trabajo parten de dev; feature → dev → main mediante PR y squash. Ver política de integración antes de publicar.
 
 La licencia existente del repositorio se conserva; el modelo comercial es una hipótesis y deberá respetarla.
