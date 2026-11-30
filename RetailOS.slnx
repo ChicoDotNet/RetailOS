@@ -10,4 +10,5 @@
   <Project Path="tests/RetailOS.Persistence.Local.Tests/RetailOS.Persistence.Local.Tests.csproj" />
   <Project Path="src/RetailOS.Tools.Backup/RetailOS.Tools.Backup.csproj" />
   <Project Path="tools/RetailOS.Tools.IndustryPackages/RetailOS.Tools.IndustryPackages.csproj" />
+  <Project Path="src/RetailOS.BranchService/RetailOS.BranchService.csproj" />
 </Solution>

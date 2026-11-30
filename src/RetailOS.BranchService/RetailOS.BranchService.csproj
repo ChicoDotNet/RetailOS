@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../RetailOS.Application/RetailOS.Application.csproj"/>
+    <ProjectReference Include="../RetailOS.Persistence.Local/RetailOS.Persistence.Local.csproj"/>
+  </ItemGroup>
+</Project>
