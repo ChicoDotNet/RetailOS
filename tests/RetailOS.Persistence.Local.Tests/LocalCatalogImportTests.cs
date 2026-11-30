@@ -146,4 +146,44 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
         Assert.AreEqual(0, (await prices.ListsAsync(token)).Value!.Count);
     }
+
+    /// <summary>Checks automatic price tiers in one list, including the approval floor and atomic rejection of invalid tiers.</summary>
+    [TestMethod]
+    public async Task WholesaleTierAppliesAtThresholdWithoutSwitchingPriceList()
+    {
+        var (_, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("VOL-1", "Leche", "Abarrotes", "pza", 15m, 25m,
+            false, 12m, 20m, 6m);
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, draft.Code)).Value!.Single();
+        var list = (await prices.ListsAsync(token)).Value!.Single();
+        Assert.AreEqual(25m, (await prices.QuoteAsync(token, product.Product.Id, list.Id, 5m)).Value!.UnitPrice);
+        var bulk = (await prices.QuoteAsync(token, product.Product.Id, list.Id, 6m)).Value!;
+        Assert.AreEqual(20m, bulk.UnitPrice);
+        Assert.IsTrue(bulk.RequiresApproval);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesalePrice = 26m })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesaleMinimumQuantity = null })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesaleMinimumQuantity = 2.5m })).Status);
+        Assert.AreEqual(1, (await catalog.SearchAsync(token, "")).Value!.Count);
+    }
+
+    /// <summary>Checks stable template identity independently of the mutable commercial SKU.</summary>
+    [TestMethod]
+    public async Task MasterLinkSurvivesSkuChangeAndRejectsDuplicateTemplate()
+    {
+        var (_, token, catalog, _, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("LIM-001", "Limón", "Frutería", "kg", 15m, 25m,
+            false, MasterTemplateId: "mx.generic.lemon");
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, "LIM-001")).Value!.Single();
+        Assert.AreEqual("mx.generic.lemon", product.MasterTemplateId);
+        var p = product.Product;
+        var updated = await catalog.SaveAsync(token, new(p.Id, product.Version, "LIM-002", p.Name, p.DepartmentId,
+            p.Kind, p.StockUnit, p.PurchaseUnit, p.SaleUnit, p.Barcodes, true));
+        Assert.AreEqual(CatalogStatus.Success, updated.Status);
+        Assert.AreEqual("mx.generic.lemon", updated.Value!.MasterTemplateId);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.CreateQuickAsync(token, draft with { Code = "LIM-003" })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", MasterTemplateId = "unknown" })).Status);
+        Assert.AreEqual(1, (await catalog.SearchAsync(token, "mx.generic.lemon")).Value!.Count);
+    }
 }
