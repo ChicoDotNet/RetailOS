@@ -145,7 +145,80 @@ internal static class InventoryModel
             b.HasOne<PurchaseOrderLineRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.OrderId, x.OrderLineId }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<StockLedgerRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.MovementId }).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<SupplierProductTermsRow>(b =>
+        {
+            b.ToTable("SupplierProductTerms");
+            b.HasKey(x => new { x.TenantId, x.SupplierId, x.ProductId });
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.SupplierId).HasColumnType("TEXT");
+            b.Property(x => x.ProductId).HasColumnType("TEXT");
+            b.Property(x => x.ProductVersion).HasColumnType("INTEGER");
+            b.Property(x => x.SupplierSku).HasColumnType("TEXT");
+            b.Property(x => x.UnitCostPerPurchaseUnit).HasColumnType("TEXT");
+            b.Property(x => x.MinimumOrderQuantity).HasColumnType("TEXT");
+            b.Property(x => x.LeadTimeDays).HasColumnType("INTEGER");
+            b.Property(x => x.Preferred).HasColumnType("INTEGER");
+            b.Property(x => x.Active).HasColumnType("INTEGER");
+            b.Property(x => x.Version).HasColumnType("INTEGER").IsConcurrencyToken();
+            b.Property(x => x.UpdatedBy).HasColumnType("TEXT");
+            b.Property(x => x.UpdatedAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.ProductId, x.Preferred }).IsUnique()
+                .HasFilter("Preferred = 1 AND Active = 1");
+            b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Catalog.CatalogProductRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SupplierCostHistoryRow>(b =>
+        {
+            b.ToTable("SupplierCostHistory");
+            b.HasKey(x => x.Sequence);
+            b.Property(x => x.Sequence).ValueGeneratedOnAdd().HasColumnType("INTEGER");
+            b.Property(x => x.TenantId).HasColumnType("TEXT");
+            b.Property(x => x.SupplierId).HasColumnType("TEXT");
+            b.Property(x => x.ProductId).HasColumnType("TEXT");
+            b.Property(x => x.TermsVersion).HasColumnType("INTEGER");
+            b.Property(x => x.UnitCostPerPurchaseUnit).HasColumnType("TEXT");
+            b.Property(x => x.MinimumOrderQuantity).HasColumnType("TEXT");
+            b.Property(x => x.LeadTimeDays).HasColumnType("INTEGER");
+            b.Property(x => x.Preferred).HasColumnType("INTEGER");
+            b.Property(x => x.ActorId).HasColumnType("TEXT");
+            b.Property(x => x.ChangedAtUtc).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.SupplierId, x.ProductId, x.ChangedAtUtc });
+            b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Catalog.CatalogProductRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
+}
+
+internal sealed class SupplierProductTermsRow
+{
+    public Guid TenantId { get; set; }
+    public Guid SupplierId { get; set; }
+    public Guid ProductId { get; set; }
+    public int ProductVersion { get; set; }
+    public string? SupplierSku { get; set; }
+    public decimal UnitCostPerPurchaseUnit { get; set; }
+    public decimal MinimumOrderQuantity { get; set; }
+    public int LeadTimeDays { get; set; }
+    public bool Preferred { get; set; }
+    public bool Active { get; set; }
+    public int Version { get; set; }
+    public Guid UpdatedBy { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+}
+
+internal sealed class SupplierCostHistoryRow
+{
+    public long Sequence { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid SupplierId { get; set; }
+    public Guid ProductId { get; set; }
+    public int TermsVersion { get; set; }
+    public decimal UnitCostPerPurchaseUnit { get; set; }
+    public decimal MinimumOrderQuantity { get; set; }
+    public int LeadTimeDays { get; set; }
+    public bool Preferred { get; set; }
+    public Guid ActorId { get; set; }
+    public DateTimeOffset ChangedAtUtc { get; set; }
 }
 
 internal sealed class WarehouseRow
