@@ -3,7 +3,7 @@ using RetailOS.Contracts.Inventory;
 
 namespace RetailOS.Application.Sales;
 
-public enum RefundStatus { Success, AlreadyRecorded, Denied, Invalid, NotFound, Conflict, NoOpenOriginalShift, InsufficientCash, StockChanged }
+public enum RefundStatus { Success, AlreadyRecorded, Denied, Invalid, NotFound, Conflict, NoOpenOriginalShift, InsufficientCash, StockChanged, UnsupportedPayment }
 public sealed record RefundCommand(Guid RefundId, Guid SaleId, string Reason, bool Restock);
 public sealed record TrainingRefundReceipt(Guid RefundId, Guid SaleId, Guid ShiftId, Guid ActorId, DateTimeOffset AtUtc,
     string Reason, bool Restock, decimal Total, string Currency = "MXN", bool Training = true);
