@@ -34,6 +34,9 @@ jobs:
       - name: Restore, build, test and coverage
         shell: pwsh
         run: ./scripts/verify.ps1
+      - name: Smoke test branch service boundary
+        shell: pwsh
+        run: ./scripts/test-branch-service.ps1
       - name: Smoke test authenticated industry packages
         shell: pwsh
         run: ./scripts/test-industry-packages.ps1
