@@ -33,12 +33,26 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
         if (session is null) return new(InventoryStatus.Denied, null);
-        if (draft is null || draft.SupplierId == Guid.Empty || draft.Lines is null || draft.Lines.Count is < 1 or > 200 ||
+        if (draft is null || draft.SupplierId == Guid.Empty || draft.OrderId == Guid.Empty || draft.Lines is null || draft.Lines.Count is < 1 or > 200 ||
             draft.Lines.Any(x => x is null || x.ProductId == Guid.Empty || x.ProductVersion <= 0 || x.Quantity <= 0 || x.UnitCostPerPurchaseUnit < 0) ||
             draft.Lines.Select(x => x.ProductId).Distinct().Count() != draft.Lines.Count)
             return new(InventoryStatus.Invalid, null);
-        try { return await repository.CreateOrderAsync(Actor(session), session.Installation.Scope.BranchId, draft, ct); }
+        try
+        {
+            _ = draft.Lines.Sum(x => checked(x.Quantity * x.UnitCostPerPurchaseUnit));
+            return await repository.CreateOrderAsync(Actor(session), session.Installation.Scope.BranchId, draft, ct);
+        }
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
+    }
+
+    /// <summary>Cancels an order that has no receipts, recording the authenticated actor and mandatory reason.</summary>
+    public async Task<InventoryResult<PurchaseOrderInfo>> CancelOrderAsync(string token, Guid orderId, string reason, CancellationToken ct = default)
+    {
+        var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (session is null) return new(InventoryStatus.Denied, null);
+        if (orderId == Guid.Empty || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 250)
+            return new(InventoryStatus.Invalid, null);
+        return await repository.CancelOrderAsync(Actor(session), session.Installation.Scope.BranchId, orderId, reason.Trim(), ct);
     }
 
     /// <summary>Lists purchase orders in the branch.</summary>
@@ -61,6 +75,25 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
             return new(InventoryStatus.Invalid, null);
         try { return await repository.ReceiveAsync(Actor(session), session.Installation.Scope, command, ct); }
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
+    }
+
+    /// <summary>Lists receipt history and frozen net amounts for an order in the authorized branch.</summary>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(string token, Guid orderId, CancellationToken ct = default)
+    {
+        var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (session is null) return new(InventoryStatus.Denied, null);
+        if (orderId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        return await repository.ListReceiptsAsync(session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, orderId, ct);
+    }
+
+    /// <summary>Returns up to 500 historical receipt costs, not unreceived purchase quotations, for the authorized branch.</summary>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseCostObservation>>> ListPurchaseCostsAsync(string token, Guid productId, int limit = 100, CancellationToken ct = default)
+    {
+        var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (session is null) return new(InventoryStatus.Denied, null);
+        if (productId == Guid.Empty || limit is < 1 or > 500) return new(InventoryStatus.Invalid, null);
+        return await repository.ListPurchaseCostsAsync(session.Installation.Scope.TenantId,
+            session.Installation.Scope.BranchId, productId, limit, ct);
     }
 
     /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>

@@ -51,12 +51,22 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
     {
         await using var db = store.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var orderId = draft.OrderId ?? Guid.NewGuid();
+        var payload = string.Join("|", draft.SupplierId.ToString("N"), string.Join("|", draft.Lines.OrderBy(x => x.ProductId)
+            .Select(x => $"{x.ProductId:N}:{x.ProductVersion}:{x.Quantity.ToString("G29", CultureInfo.InvariantCulture)}:{x.UnitCostPerPurchaseUnit.ToString("G29", CultureInfo.InvariantCulture)}")));
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+        var prior = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == actor.TenantId &&
+            x.BranchId == branchId && x.Id == orderId, ct);
+        if (prior is not null)
+        {
+            if (prior.CreatedBy != actor.UserId || prior.RequestHash != hash) return new(InventoryStatus.Conflict, null);
+            return new(InventoryStatus.AlreadyRecorded, await GetOrderInfoAsync(db, actor.TenantId, branchId, orderId, ct));
+        }
         var supplier = await db.Suppliers.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == actor.TenantId && x.Id == draft.SupplierId && x.Active, ct);
         if (supplier is null) return new(InventoryStatus.NotFound, null);
         var productIds = draft.Lines.Select(x => x.ProductId).ToArray();
         var products = await db.CatalogProducts.AsNoTracking().Where(x => x.TenantId == actor.TenantId && productIds.Contains(x.Id) && x.Active).ToDictionaryAsync(x => x.Id, ct);
         if (products.Count != productIds.Length) return new(InventoryStatus.NotFound, null);
-        var orderId = Guid.NewGuid();
         var lines = new List<PurchaseOrderLine>();
         foreach (var item in draft.Lines)
         {
@@ -76,7 +86,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         db.PurchaseOrders.Add(new PurchaseOrderRow
         {
             TenantId = actor.TenantId, BranchId = branchId, Id = order.Id, SupplierId = supplier.Id,
-            Number = number, Status = (int)order.Status, CreatedBy = actor.UserId, CreatedAtUtc = now, UpdatedAtUtc = now
+            Number = number, Status = (int)order.Status, CreatedBy = actor.UserId, CreatedAtUtc = now, UpdatedAtUtc = now, RequestHash = hash
         });
         foreach (var line in order.Lines)
             db.PurchaseOrderLines.Add(new PurchaseOrderLineRow
@@ -89,6 +99,31 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return new(InventoryStatus.Success, await GetOrderInfoAsync(db, actor.TenantId, branchId, order.Id, ct));
+    }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<PurchaseOrderInfo>> CancelOrderAsync(CatalogActor actor, Guid branchId, Guid orderId, string reason, CancellationToken ct = default)
+    {
+        await using var db = store.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var row = await db.PurchaseOrders.SingleOrDefaultAsync(x => x.TenantId == actor.TenantId && x.BranchId == branchId && x.Id == orderId, ct);
+        if (row is null) return new(InventoryStatus.NotFound, null);
+        if ((PurchaseOrderStatus)row.Status == PurchaseOrderStatus.Cancelled)
+        {
+            if (row.CancelledBy != actor.UserId || row.CancellationReason != reason) return new(InventoryStatus.Conflict, null);
+            return new(InventoryStatus.AlreadyRecorded, await GetOrderInfoAsync(db, actor.TenantId, branchId, orderId, ct));
+        }
+        if ((PurchaseOrderStatus)row.Status != PurchaseOrderStatus.Open ||
+            (await db.PurchaseOrderLines.AsNoTracking().Where(x => x.TenantId == actor.TenantId && x.BranchId == branchId && x.OrderId == orderId)
+                .Select(x => x.ReceivedQuantity).ToListAsync(ct)).Any(x => x != 0m))
+            return new(InventoryStatus.Conflict, null);
+        row.Status = (int)PurchaseOrderStatus.Cancelled;
+        row.CancelledBy = actor.UserId;
+        row.CancellationReason = reason;
+        row.CancelledAtUtc = row.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new(InventoryStatus.Success, await GetOrderInfoAsync(db, actor.TenantId, branchId, orderId, ct));
     }
 
     /// <inheritdoc/>
@@ -171,6 +206,51 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
         catch (DbUpdateConcurrencyException) { return new(InventoryStatus.Conflict, null); }
         catch (DbUpdateException) { return new(InventoryStatus.Conflict, null); }
         return new(InventoryStatus.Success, await GetOrderInfoAsync(db, scope.TenantId, scope.BranchId, command.OrderId, ct));
+    }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(Guid tenantId, Guid branchId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var db = store.CreateContext();
+        if (!await db.PurchaseOrders.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.BranchId == branchId && x.Id == orderId, ct))
+            return new(InventoryStatus.NotFound, null);
+        var headers = await db.PurchaseReceipts.AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId && x.OrderId == orderId).ToListAsync(ct);
+        var lines = await (from r in db.PurchaseReceiptLines.AsNoTracking()
+                           join o in db.PurchaseOrderLines.AsNoTracking()
+                           on new { r.TenantId, r.BranchId, r.OrderId, LineId = r.OrderLineId }
+                           equals new { o.TenantId, o.BranchId, o.OrderId, o.LineId }
+                           where r.TenantId == tenantId && r.BranchId == branchId && r.OrderId == orderId
+                           select new { r.ReceiptId, Info = new PurchaseReceiptLineInfo(r.OrderLineId, r.ProductId, r.PurchaseQuantity,
+                               r.StockQuantity, o.PurchaseUnitSymbol, o.UnitCostPerPurchaseUnit) }).ToListAsync(ct);
+        var lookup = lines.ToLookup(x => x.ReceiptId, x => x.Info);
+        return new(InventoryStatus.Success, headers.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.ReceiptId)
+            .Select(x => new PurchaseReceiptInfo(x.ReceiptId, x.OrderId, x.CreatedAtUtc, x.CreatedBy, lookup[x.ReceiptId].ToArray())).ToArray());
+    }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseCostObservation>>> ListPurchaseCostsAsync(Guid tenantId, Guid branchId,
+        Guid productId, int limit, CancellationToken ct = default)
+    {
+        if (limit is < 1 or > 500) return new(InventoryStatus.Invalid, null);
+        await using var db = store.CreateContext();
+        if (!await db.CatalogProducts.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == productId, ct))
+            return new(InventoryStatus.NotFound, null);
+        var rows = await (from r in db.PurchaseReceiptLines.AsNoTracking()
+                          join h in db.PurchaseReceipts.AsNoTracking()
+                            on new { r.TenantId, r.BranchId, r.ReceiptId } equals new { h.TenantId, h.BranchId, h.ReceiptId }
+                          join l in db.PurchaseOrderLines.AsNoTracking()
+                            on new { r.TenantId, r.BranchId, r.OrderId, LineId = r.OrderLineId }
+                            equals new { l.TenantId, l.BranchId, l.OrderId, l.LineId }
+                          join o in db.PurchaseOrders.AsNoTracking()
+                            on new { r.TenantId, r.BranchId, Id = r.OrderId } equals new { o.TenantId, o.BranchId, o.Id }
+                          join s in db.Suppliers.AsNoTracking()
+                            on new { o.TenantId, Id = o.SupplierId } equals new { s.TenantId, s.Id }
+                          where r.TenantId == tenantId && r.BranchId == branchId && r.ProductId == productId
+                          select new PurchaseCostObservation(r.ReceiptId, r.OrderId, s.Id, s.Name, h.CreatedAtUtc,
+                              l.ProductVersion, l.PurchaseUnitSymbol, l.PurchaseFactorToStock, r.PurchaseQuantity, r.StockQuantity,
+                              l.UnitCostPerPurchaseUnit, r.UnitCostPerStockUnit)).ToListAsync(ct);
+        return new(InventoryStatus.Success, rows.OrderByDescending(x => x.RecordedAtUtc)
+            .ThenBy(x => x.ReceiptId).Take(limit).ToArray());
     }
 
     /// <inheritdoc/>
@@ -330,7 +410,7 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
                            select new PurchaseOrderLineInfo(line.LineId, line.ProductId, product.Sku, product.Name, line.ProductVersion,
                                line.PurchaseUnitSymbol, line.PurchaseFactorToStock, line.OrderedQuantity, line.ReceivedQuantity,
                                line.UnitCostPerPurchaseUnit)).ToListAsync(ct);
-        return new(order.Id, order.Number, order.SupplierId, supplier.Name, (PurchaseOrderStatus)order.Status, lines, order.CreatedAtUtc);
+        return new(order.Id, order.Number, order.SupplierId, supplier.Name, (PurchaseOrderStatus)order.Status, lines, order.CreatedAtUtc, order.CancellationReason, order.CancelledBy, order.CancelledAtUtc);
     }
 
     private static SupplierInfo SupplierInfoOf(SupplierRow row) => new(row.Id, row.Name, row.TaxId, row.Phone, row.Email, row.Active);

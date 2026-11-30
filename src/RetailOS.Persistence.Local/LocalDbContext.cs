@@ -79,6 +79,7 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
         CatalogModel.Configure(modelBuilder);
         Pricing.PriceModel.Configure(modelBuilder);
         InventoryModel.Configure(modelBuilder);
+        SupplierPayableModel.Configure(modelBuilder);
         CashShiftModel.Configure(modelBuilder);
         TrainingSaleModel.Configure(modelBuilder);
         TrainingRefundModel.Configure(modelBuilder);

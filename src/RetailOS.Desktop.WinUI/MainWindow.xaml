@@ -168,17 +168,49 @@
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
          <TextBlock Text="Orden de compra" Style="{StaticResource SubtitleTextBlockStyle}"/>
-         <TextBlock Text="Este primer flujo captura un producto por orden. El costo es neto por unidad de compra, antes de impuestos." TextWrapping="Wrap"/>
+         <TextBlock Text="Agrega hasta 200 productos por orden. Los costos son netos por unidad de compra, antes de impuestos." TextWrapping="Wrap"/>
          <ComboBox x:Name="PurchaseSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
          <TextBox x:Name="PurchaseSkuInput" Header="SKU o código de barras" MaxLength="64"/>
          <TextBox x:Name="PurchaseQtyInput" Header="Cantidad en unidad de compra" Text="1" InputScope="Number"/>
          <TextBox x:Name="PurchaseCostInput" Header="Costo neto por unidad de compra (MXN)" InputScope="Number"/>
+         <Button Content="Agregar partida" Click="PurchaseDraftAdd_Click"/>
+         <ListView x:Name="PurchaseDraftList" MaxHeight="190" DisplayMemberPath="Label" AutomationProperties.Name="Partidas del borrador"/>
+         <TextBlock x:Name="PurchaseDraftTotal" Text="Total neto: $0.00"/>
+         <Button Content="Quitar partida seleccionada" Click="PurchaseDraftRemove_Click"/>
          <Button Content="Crear orden de compra" Style="{StaticResource AccentButtonStyle}" Click="PurchaseOrderCreate_Click"/>
          <TextBlock Text="Órdenes recientes" FontWeight="SemiBold"/>
          <ListView x:Name="PurchaseOrderList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseOrderSelection_Changed"/>
          <TextBlock x:Name="PurchaseOrderDetails" TextWrapping="Wrap"/>
+         <ComboBox x:Name="PurchaseReceiveLineInput" Header="Partida pendiente" DisplayMemberPath="Label" SelectionChanged="PurchaseReceiveLine_Changed" HorizontalAlignment="Stretch"/>
          <TextBox x:Name="PurchaseReceiveQtyInput" Header="Cantidad recibida en unidad de compra" Text="1" InputScope="Number"/>
-         <Button Content="Registrar recepción parcial o total" Click="PurchaseReceive_Click"/>
+         <Button Content="Recibir cantidad de la partida" Click="PurchaseReceive_Click"/>
+         <Button Content="Recibir todas las partidas pendientes" Click="PurchaseReceiveAll_Click"/>
+         <TextBox x:Name="PurchaseCancelReason" Header="Motivo de cancelación (solo orden sin recepciones)" MaxLength="250"/>
+         <Button Content="Cancelar orden seleccionada" Click="PurchaseCancel_Click"/>
+         <Button Content="Consultar recepciones de esta orden" Click="PurchaseReceiptHistory_Click"/>
+         <ListView x:Name="PurchaseReceiptList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseReceiptSelection_Changed" AutomationProperties.Name="Recepciones registradas"/>
+         <TextBlock x:Name="PurchaseReceiptDetails" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Cuentas por pagar · entrenamiento" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBlock Text="Conciliación neta en MXN de una factura manual contra una recepción registrada. No valida CFDI ni ejecuta pagos. No incluye impuestos." TextWrapping="Wrap"/>
+         <TextBlock x:Name="PayableReceiptSelection" Text="Selecciona una recepción de la orden anterior." TextWrapping="Wrap"/>
+         <TextBox x:Name="PayableReference" Header="Referencia de factura / documento" MaxLength="100"/>
+         <TextBox x:Name="PayableIssueDate" Header="Fecha de emisión (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="PayableDueDate" Header="Fecha de vencimiento (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="PayableAmount" Header="Importe neto de la factura (MXN)" InputScope="Number"/>
+         <Button Content="Conciliar y registrar cuenta" Click="PayableCreate_Click"/>
+         <Button Content="Actualizar cuentas por pagar" Click="PayableRefresh_Click"/>
+         <TextBlock x:Name="PayableTotals" TextWrapping="Wrap"/>
+         <ListView x:Name="PayableList" MaxHeight="200" DisplayMemberPath="Label" SelectionChanged="PayableSelection_Changed" AutomationProperties.Name="Cuentas por pagar"/>
+         <TextBlock x:Name="PayableDetails" TextWrapping="Wrap"/>
+         <TextBox x:Name="PayablePaymentAmount" Header="Abono externo ya realizado (MXN)" InputScope="Number"/>
+         <TextBox x:Name="PayablePaymentDate" Header="Fecha del abono (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="PayablePaymentMethod" Header="Medio del abono (ej. Transferencia)" MaxLength="40"/>
+         <TextBox x:Name="PayablePaymentReference" Header="Referencia del abono" MaxLength="100"/>
+         <Button Content="Registrar abono externo" Click="PayablePayment_Click"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -198,9 +230,12 @@
          <Button Content="Registrar movimiento" Click="StockAdjust_Click"/>
          <TextBlock Text="Kárdex reciente" FontWeight="SemiBold"/>
          <ListView x:Name="StockLedgerList" MaxHeight="220" DisplayMemberPath="Label"/>
+         <TextBlock Text="Costos históricos por proveedor (100 recepciones recientes)" FontWeight="SemiBold"/>
+         <TextBlock Text="Solo mercancía recibida, neto antes de impuestos. Compara unidades y versión del producto antes de interpretar los costos." TextWrapping="Wrap"/>
+         <ListView x:Name="PurchaseCostHistoryList" MaxHeight="220" AutomationProperties.Name="Historial de costos de compra"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="Primer almacén: Principal. No incluye cuentas por pagar, CFDI, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+       <TextBlock Text="Primer almacén: Principal. Cuentas por pagar netas de entrenamiento; no incluye CFDI, impuestos, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">

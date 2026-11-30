@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
@@ -154,5 +156,195 @@ public sealed class LocalInventoryPurchasingTests
             opening with { MovementId = Guid.NewGuid() })).Status);
         Assert.AreEqual(3m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
         Assert.AreEqual(scope.BranchId, (await identity.GetInstallationAsync())!.Scope.BranchId);
+    }
+
+    /// <summary>Replays the same purchase order ID, rejects changed content and prevents cancellation after receipt.</summary>
+    [TestMethod]
+    public async Task PurchaseOrderCreationAndCancellationAreIdempotent()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var id = Guid.NewGuid();
+        var draft = Order(product, supplier.Id) with { OrderId = id };
+        var created = await service.CreateOrderAsync(owner, draft);
+        Assert.AreEqual(InventoryStatus.Success, created.Status);
+        Assert.AreEqual(id, created.Value!.Id);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.CreateOrderAsync(owner, draft)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CreateOrderAsync(owner, draft with
+        { Lines = [new(product.Product.Id, product.Version, 3, 240)] })).Status);
+        Assert.AreEqual(InventoryStatus.Invalid, (await service.CancelOrderAsync(owner, id, "")).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await service.CancelOrderAsync(cashier.Token, id, "Duplicada")).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.CancelOrderAsync(owner, id, "Duplicada")).Status);
+        var cancelled = (await service.ListOrdersAsync(owner)).Value!.Single();
+        Assert.AreEqual(PurchaseOrderStatus.Cancelled, cancelled.Status);
+        Assert.AreEqual("Duplicada", cancelled.CancellationReason);
+        Assert.IsNotNull(cancelled.CancelledBy);
+        Assert.IsNotNull(cancelled.CancelledAtUtc);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.CancelOrderAsync(owner, id, "Duplicada")).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, id, "Otra razón")).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), id, [new(cancelled.Lines[0].Id, 1)], default))).Status);
+        var another = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), another.Id, [new(another.Lines[0].Id, 1)], default))).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, another.Id, "No procede")).Status);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        var persisted = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(reopened));
+        Assert.AreEqual("Duplicada", (await persisted.ListOrdersAsync(owner)).Value!.Single(x => x.Id == id).CancellationReason);
+    }
+
+    /// <summary>Reports received amounts from frozen purchase units and prices without creating liabilities or duplicate inventory.</summary>
+    [TestMethod]
+    public async Task ReceiptHistoryReportsFrozenNetCostsAndScope()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id, 3m, 241m))).Value!;
+        var line = order.Lines.Single();
+        var receiptId = Guid.NewGuid();
+        var command = new ReceiptCommand(receiptId, order.Id, [new(line.Id, 1.5m)], default);
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner, command)).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.ReceiveAsync(owner, command)).Status);
+        var rows = (await service.ListReceiptsAsync(owner, order.Id)).Value!;
+        Assert.AreEqual(1, rows.Count);
+        Assert.AreEqual(receiptId, rows[0].Id);
+        Assert.AreEqual(361.50m, rows[0].NetTotal);
+        Assert.AreEqual(18m, rows[0].Lines.Single().StockQuantity);
+        Assert.AreEqual(241m, rows[0].Lines.Single().UnitCostPerPurchaseUnit);
+        Assert.AreEqual(InventoryStatus.NotFound, (await service.ListReceiptsAsync(owner, Guid.NewGuid())).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await service.ListReceiptsAsync(cashier.Token, order.Id)).Status);
+        Assert.AreEqual(18m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+    }
+
+    /// <summary>Reconciles a supplier invoice against one receipt, tracks partial payments and rejects duplicated or excessive amounts.</summary>
+    [TestMethod]
+    public async Task PayableRequiresActualReceiptAndPaymentsNeverChangeInventory()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        var receiptId = Guid.NewGuid();
+        var payable = new SupplierPayableDraft(Guid.NewGuid(), receiptId, "INV-001", new DateOnly(2026, 11, 30), new DateOnly(2026, 12, 30), 240m);
+        var accounting = new SupplierPayableService(identity, new LocalSupplierPayables(store));
+        Assert.AreEqual(InventoryStatus.NotFound, (await accounting.RecordAsync(owner, payable)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(receiptId, order.Id, [new(order.Lines[0].Id, 1)], default))).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner, payable with { NetAmount = 239m })).Status);
+        var created = await accounting.RecordAsync(owner, payable);
+        Assert.AreEqual(InventoryStatus.Success, created.Status);
+        Assert.AreEqual(240m, created.Value!.Balance);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await accounting.RecordAsync(owner, payable)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner, payable with { Id = Guid.NewGuid(), Reference = "INV-002" })).Status);
+        var pay = new SupplierPaymentDraft(Guid.NewGuid(), payable.Id, 100m, new DateOnly(2026, 12, 1), "Transferencia", "REF-01");
+        var partial = await accounting.PayAsync(owner, pay);
+        Assert.AreEqual(InventoryStatus.Success, partial.Status);
+        Assert.AreEqual(140m, partial.Value!.Balance);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await accounting.PayAsync(owner, pay)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, pay with { Amount = 101m })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, pay with { Id = Guid.NewGuid(), Reference = "ref-01" })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, pay with { Id = Guid.NewGuid(), Amount = 141m })).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.PayAsync(owner, pay with { Id = Guid.NewGuid(), Amount = 140m, Reference = "REF-02" })).Status);
+        Assert.AreEqual(0m, (await accounting.ListAsync(owner)).Value!.Single().Balance);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await store.GetPendingAsync(scope)).Count);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        Assert.AreEqual(2, (await new SupplierPayableService(identity, new LocalSupplierPayables(reopened)).ListAsync(owner)).Value!.Single().Payments.Count);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await accounting.ListAsync(cashier.Token)).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await accounting.PayAsync(cashier.Token, pay)).Status);
+    }
+
+    /// <summary>Receives multiple products atomically, rejecting an excessive line without writing the other line.</summary>
+    [TestMethod]
+    public async Task MultiLineReceiptIsAtomicAndKeepsFrozenUnits()
+    {
+        var (_, catalog, service, store, owner, scope, first) = await Setup();
+        var p = first.Product;
+        var second = (await catalog.SaveAsync(owner, new(null, 0, "0002", "Yogur", p.DepartmentId,
+            ProductKind.Stocked, p.StockUnit, p.PurchaseUnit, p.SaleUnit, []))).Value!;
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var draft = new PurchaseOrderDraft(supplier.Id,
+            [new(first.Product.Id, first.Version, 2m, 240m), new(second.Product.Id, second.Version, 1m, 120m)], Guid.NewGuid());
+        var order = (await service.CreateOrderAsync(owner, draft)).Value!;
+        Assert.AreEqual(2, order.Lines.Count);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.CreateOrderAsync(owner, draft with
+        { Lines = draft.Lines.Reverse().ToArray() })).Status);
+        var a = order.Lines.Single(x => x.ProductId == first.Product.Id);
+        var b = order.Lines.Single(x => x.ProductId == second.Product.Id);
+        var bad = new ReceiptCommand(Guid.NewGuid(), order.Id, [new(a.Id, 1m), new(b.Id, 2m)], default);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.ReceiveAsync(owner, bad)).Status);
+        Assert.AreEqual(0m, (await service.GetStockAsync(owner, first.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(0m, (await service.GetStockAsync(owner, second.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+        var good = new ReceiptCommand(Guid.NewGuid(), order.Id, [new(a.Id, 2m), new(b.Id, 1m)], default);
+        Assert.AreEqual(PurchaseOrderStatus.Received, (await service.ReceiveAsync(owner, good)).Value!.Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.ReceiveAsync(owner, good)).Status);
+        Assert.AreEqual(24m, (await service.GetStockAsync(owner, first.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, second.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(600m, (await service.ListReceiptsAsync(owner, order.Id)).Value!.Single().NetTotal);
+        Assert.AreEqual(2, (await store.GetPendingAsync(scope)).Count);
+    }
+
+    /// <summary>Upgrades a pre-I14 database without discarding existing purchase orders, receipts or stock.</summary>
+    [TestMethod]
+    public async Task PurchaseLifecycleUpgradePreservesExistingReceipts()
+    {
+        var (_, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        var receiptId = Guid.NewGuid();
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(receiptId, order.Id, [new(order.Lines.Single().Id, 1m)], default))).Status);
+
+        var path = Path.Combine(folder, "store.db");
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<LocalDbContext>()
+            .UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false, ForeignKeys = true }.ToString()).Options;
+        await using (var previous = new LocalDbContext(options))
+            await previous.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync("20261130060000_AddMasterAssociation");
+        await store.InitializeAsync();
+        var recovered = (await service.ListOrdersAsync(owner)).Value!.Single();
+        Assert.AreEqual(order.Id, recovered.Id);
+        Assert.AreEqual(PurchaseOrderStatus.PartiallyReceived, recovered.Status);
+        Assert.AreEqual(1m, recovered.Lines.Single().ReceivedQuantity);
+        Assert.AreEqual(receiptId, (await service.ListReceiptsAsync(owner, order.Id)).Value!.Single().Id);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await store.GetPendingAsync(scope)).Count);
+        Assert.IsNull(recovered.CancelledBy);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, order.Id, "No procede")).Status);
+    }
+
+    /// <summary>Cost history uses actual receipts from multiple suppliers, ignores open orders and enforces branch authorization.</summary>
+    [TestMethod]
+    public async Task PurchaseCostHistoryShowsReceivedCostsFromDifferentSuppliers()
+    {
+        var (identity, _, service, store, owner, _, product) = await Setup();
+        var a = (await service.CreateSupplierAsync(owner, Supplier("Proveedor A"))).Value!;
+        var b = (await service.CreateSupplierAsync(owner, Supplier("Proveedor B"))).Value!;
+        var one = (await service.CreateOrderAsync(owner, Order(product, a.Id, 2m, 240m))).Value!;
+        var two = (await service.CreateOrderAsync(owner, Order(product, b.Id, 1m, 216m))).Value!;
+        _ = await service.CreateOrderAsync(owner, Order(product, b.Id, 1m, 120m));
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), one.Id, [new(one.Lines[0].Id, 1m)], default))).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), two.Id, [new(two.Lines[0].Id, 1m)], default))).Status);
+        var costs = (await service.ListPurchaseCostsAsync(owner, product.Product.Id)).Value!;
+        Assert.AreEqual(2, costs.Count);
+        Assert.AreEqual(20m, costs.Single(x => x.SupplierId == a.Id).UnitCostPerStockUnit);
+        Assert.AreEqual(18m, costs.Single(x => x.SupplierId == b.Id).UnitCostPerStockUnit);
+        Assert.AreEqual(1, (await service.ListPurchaseCostsAsync(owner, product.Product.Id, 1)).Value!.Count);
+        Assert.AreEqual(InventoryStatus.Invalid, (await service.ListPurchaseCostsAsync(owner, product.Product.Id, 0)).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await service.ListPurchaseCostsAsync(cashier.Token, product.Product.Id)).Status);
+        Assert.AreEqual(24m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
     }
 }

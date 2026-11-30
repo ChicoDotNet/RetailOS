@@ -55,3 +55,6 @@ Siguiente: comprobar CI de rama, corregir fallos y squash a dev según gates; pr
 - Corte cd39864c CI 46372012447 success; UI, endpoint, runbook en 2ed3c91 CI 46372212250 / 46372234173 success. Los cortes posteriores con journal fallaron inicialmente en prueba LocalCheckoutTests.cs por usar `PendingEvent.MovementId` (propiedad inexistente); corregido a `EventId` en f34ad1c. No interpretar como resultado final hasta consultar los checks del SHA nuevo.
 - Los tests adicionales de persistencia de referencia cifrada, reintento diferido y write-ahead tienen XML. No hay cola offline de comandos; solo referencia de folio.
 - Comparativo de este turno: 11/48 principales al inicio y cierre (0 cierres); **+2 subincrementos I13f** (búsqueda exacta y journal DPAPI), CI de cierre del journal aún pendiente de observar. I13 no está aceptada: faltan LAN real, dos PC, HTTPS firmado, caída/reinicio y pruebas físicas. P5 5/7, I12 abierta.
+
+## Cierre de CI posterior PR #36
+SHA 00a58e48 CI 46372993414 y 46372986788 success; squash a dev 8ace38c3decfaa099fdaeb33e909afefdc80b740, ejecución de rama de esa base 46375311701 success. Journal y conciliación integrados. I13 sigue abierta por prueba física LAN, no aceptación; I14 se desarrolla en paralelo. 

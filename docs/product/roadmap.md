@@ -131,3 +131,8 @@ Branch Service, pairing/revocación, API de catálogo/precios/turnos/cobro, stag
 
 ### I13f — Reconciliación de cobros tras pérdida de conexión
 PR #35 integrado (dev 2d0e76a, run CI 46370765025 success): Branch Service, pairing, DPAPI, POS remoto y smoke de proceso. Nuevo candidato: consulta de comprobante por SaleId exacto, autorización por terminal+usuario+caja, recuperable tras reiniciar el cliente o cerrar turno; UI muestra el GUID completo del resultado incierto y permite consultar por folio. No reenvía venta para efectuar la consulta. La disponibilidad de comprobante no implica confirmación automática para operadores distintos: la búsqueda está restringida al actor y la caja originales. I13 sigue abierta hasta QA HTTPS LAN de dos terminales, recuperación y aceptación. I12 sigue abierta por ClickOnce/GTIN/piloto.
+
+### I14 en paralelo con I12/I13
+PR #36 integrado en dev 8ace38c; CI 46375308475 pendiente al inicio, ejecución de rama sobre 8ace38c 46375311701 success. I12/I13 siguen abiertas por QA físico y distribución. I14a idempotencia y cancelación de OC; I14b composición multilínea/recepción; I14c historial de recepción y costo neto; I14d conciliación estricta de una recepción por cuenta y abonos externos; I14e UI de conciliación/vencimientos/historial. Candidato, revisar CI del HEAD. No equivale a completar RF095–110: faltan relación proveedores-productos, solicitudes/cotizaciones, devoluciones, gastos, sugerencias, evaluación, CFDI e impuestos, entre otros. I14 no se suma a iteraciones recorridas mientras siga candidato. 
+
+I14f historial de costos de recepción y proveedor implementado (bc91477d, CI pendiente). I14a–e CI de cortes 867529cd/f3ebc6e7/c20c3de5 success; validación final y QA pendientes. PR #37.
