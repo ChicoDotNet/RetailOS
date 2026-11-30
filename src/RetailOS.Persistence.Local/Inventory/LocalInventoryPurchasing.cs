@@ -119,12 +119,12 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
                            orderby product.Sku
                            select new
                            {
-                               line.ReceiptId, line.OrderLineId, line.ProductId, product.Sku, product.Name,
+                               line.ReceiptId, line.OrderLineId, line.ProductId, ProductVersion = product.Version, product.Sku, product.Name,
                                line.PurchaseQuantity, line.StockQuantity, StockUnit = product.StockSymbol
                            }).ToListAsync(ct);
         return receipts.Select(r => new PurchaseReceiptInfo(r.ReceiptId, r.OrderId, r.CreatedAtUtc,
             lines.Where(x => x.ReceiptId == r.ReceiptId)
-                .Select(x => new PurchaseReceiptLineInfo(x.OrderLineId, x.ProductId, x.Sku, x.Name,
+                .Select(x => new PurchaseReceiptLineInfo(x.OrderLineId, x.ProductId, x.ProductVersion, x.Sku, x.Name,
                     x.PurchaseQuantity, x.StockQuantity, x.StockUnit)).ToArray())).ToArray();
     }
 
