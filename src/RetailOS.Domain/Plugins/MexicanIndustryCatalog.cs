@@ -125,6 +125,16 @@ public static class MexicanIndustryCatalog
         (new("mx.generic.sharpener", "Sacapuntas", "pza"), ["stationery"]),
     ];
 
+    public static string SuggestedDepartment(string templateId, IEnumerable<string> enabledModules)
+    {
+        var selected = new HashSet<string>(enabledModules, StringComparer.Ordinal);
+        var seed = Seeds.SingleOrDefault(x => x.Product.Id == templateId);
+        if (seed.Product is null) throw new ArgumentException("Unknown template.", nameof(templateId));
+        var id = seed.Modules.FirstOrDefault(selected.Contains)
+            ?? throw new ArgumentException("Template is not available in selected industries.", nameof(templateId));
+        return Modules.Single(x => x.Id == id).Name;
+    }
+
     /// <summary>Returns a read-only union of templates, without changing tenant data.</summary>
     public static IReadOnlyList<MasterProductTemplate> SelectProducts(IEnumerable<string> moduleIds)
     {

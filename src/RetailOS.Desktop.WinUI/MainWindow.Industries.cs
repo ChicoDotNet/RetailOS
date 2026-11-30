@@ -1,0 +1,103 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using RetailOS.Application.Catalog;
+using RetailOS.Application.Plugins;
+using RetailOS.Domain.Plugins;
+using RetailOS.Persistence.Local;
+using RetailOS.Persistence.Local.Plugins;
+
+namespace RetailOS.Desktop.WinUI;
+
+public sealed partial class MainWindow
+{
+    private async Task<IndustryService> OpenIndustryAsync()
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data", "store.db");
+        var store = new LocalStore(path);
+        await Task.Run(() => store.InitializeAsync());
+        return new IndustryService(identity!, new LocalIndustryRepository(store));
+    }
+
+    private async void IndustryConfigure_Click(object sender, RoutedEventArgs args)
+    {
+        if (!catalogCanEdit || catalogBusy) return;
+        await RunCatalogAsync(async (_, token) =>
+        {
+            var service = await OpenIndustryAsync();
+            var current = await Task.Run(() => service.ReadAsync(token));
+            if (token != sessionToken) return;
+            if (current.Status != CatalogStatus.Success || current.Value is null)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, CatalogMessage(current.Status, "")); return; }
+            var selected = current.Value.ModuleIds.ToHashSet(StringComparer.Ordinal);
+            var items = new StackPanel { Spacing = 4 };
+            var checks = new List<(string Id, CheckBox Input)>();
+            foreach (var group in MexicanIndustryCatalog.Modules.GroupBy(x => x.Category))
+            {
+                items.Children.Add(new TextBlock { Text = group.Key, Margin = new Thickness(0, 10, 0, 4) });
+                foreach (var module in group)
+                {
+                    var hasTemplates = MexicanIndustryCatalog.SelectProducts([module.Id]).Count > 0;
+                    var check = new CheckBox { Content = module.Name + (hasTemplates ? "" : " · catálogo pendiente"), IsChecked = selected.Contains(module.Id) };
+                    items.Children.Add(check);
+                    checks.Add((module.Id, check));
+                }
+            }
+            var dialog = new ContentDialog
+            {
+                XamlRoot = ShellRoot.XamlRoot, Title = "Giros comerciales · gratuitos",
+                Content = new ScrollViewer { Content = items, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                PrimaryButtonText = "Guardar selección", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;
+            var ids = checks.Where(x => x.Input.IsChecked == true).Select(x => x.Id).ToArray();
+            var result = await Task.Run(() => service.SaveAsync(token, ids));
+            if (token != sessionToken) return;
+            ShowQuickFeedback(result.Status == CatalogStatus.Success ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+                result.Value is { } value
+                    ? $"{value.ModuleIds.Count} giros habilitados; {value.Products.Count} plantillas disponibles. No se modificó el inventario."
+                    : CatalogMessage(result.Status, ""));
+        });
+    }
+
+    private async void IndustryBrowse_Click(object sender, RoutedEventArgs args)
+    {
+        if (!catalogCanEdit || catalogBusy) return;
+        await RunCatalogAsync(async (_, token) =>
+        {
+            var service = await OpenIndustryAsync();
+            var result = await Task.Run(() => service.ReadAsync(token));
+            if (token != sessionToken) return;
+            if (result.Status != CatalogStatus.Success || result.Value is not { } state)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, CatalogMessage(result.Status, "")); return; }
+            if (state.Products.Count == 0)
+            { ShowQuickFeedback(InfoBarSeverity.Informational, "Selecciona primero giros con plantillas disponibles."); return; }
+
+            var search = new TextBox { PlaceholderText = "Busca por nombre", MaxLength = 200 };
+            var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 320, DisplayMemberPath = "Name" };
+            void Refresh() => list.ItemsSource = state.Products.Where(x =>
+                System.Globalization.CultureInfo.GetCultureInfo("es-MX").CompareInfo.IndexOf(x.Name, search.Text,
+                    System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0).ToArray();
+            search.TextChanged += (_, _) => Refresh();
+            Refresh();
+            var panel = new StackPanel { Spacing = 8 };
+            panel.Children.Add(new TextBlock { Text = "Plantillas genéricas. Verifica la presentación y captura costo y precio antes de guardar.", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(search); panel.Children.Add(list);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = ShellRoot.XamlRoot, Title = "Catálogo maestro",
+                Content = panel, PrimaryButtonText = "Usar plantilla", CloseButtonText = "Cancelar",
+                IsPrimaryButtonEnabled = false
+            };
+            list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is MasterProductTemplate;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken ||
+                list.SelectedItem is not MasterProductTemplate product) return;
+            QuickCode.Text = product.Id.ToUpperInvariant();
+            QuickCodeIsBarcode.IsChecked = false;
+            QuickName.Text = product.Name;
+            QuickDepartment.Text = MexicanIndustryCatalog.SuggestedDepartment(product.Id, state.ModuleIds);
+            QuickUnit.SelectedIndex = product.Unit == "kg" ? 1 : 0;
+            QuickCost.Text = QuickSalePrice.Text = "";
+            ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo y precio; aún no se ha creado el producto.");
+        });
+    }
+}

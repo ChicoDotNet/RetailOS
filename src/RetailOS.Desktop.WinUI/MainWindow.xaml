@@ -58,7 +58,10 @@
         <StackPanel Spacing="10">
          <TextBlock Text="Alta rápida · producto con precio" Style="{StaticResource SubtitleTextBlockStyle}"/>
          <TextBlock Text="Crea producto, departamento y precio de Menudeo en una operación. Precios netos antes de impuestos. Existencias iniciales por separado." TextWrapping="Wrap"/>
+         <Button Content="Configurar giros comerciales gratuitos" Click="IndustryConfigure_Click"/>
+         <Button Content="Elegir producto del catálogo maestro" Click="IndustryBrowse_Click"/>
          <TextBox x:Name="QuickCode" Header="Código de barras o SKU" MaxLength="64"/>
+         <CheckBox x:Name="QuickCodeIsBarcode" Content="El código también es un código de barras" IsChecked="True"/>
          <TextBox x:Name="QuickName" Header="Nombre del producto" MaxLength="200"/>
          <TextBox x:Name="QuickDepartment" Header="Departamento" MaxLength="100"/>
          <ComboBox x:Name="QuickUnit" Header="Unidad de venta y almacén" SelectedIndex="0"><ComboBoxItem Content="Pieza"/><ComboBoxItem Content="Kilogramo"/><ComboBoxItem Content="Litro"/><ComboBoxItem Content="Metro"/></ComboBox>

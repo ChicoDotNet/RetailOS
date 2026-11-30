@@ -3,7 +3,7 @@ using RetailOS.Domain.Catalog;
 
 namespace RetailOS.Application.Catalog;
 
-public sealed record QuickProductDraft(string Code, string Name, string Department, string Unit, decimal Cost, decimal SalePrice);
+public sealed record QuickProductDraft(string Code, string Name, string Department, string Unit, decimal Cost, decimal SalePrice, bool CodeIsBarcode = true);
 
 public sealed record ImportResult(CatalogStatus Status, int Created, IReadOnlyList<CsvIssue> Issues);
 
@@ -26,7 +26,7 @@ public sealed class CatalogImportService(ILocalIdentity identity, ICatalogImport
         string code;
         try { code = CatalogProduct.NormalizeCode(draft.Code); }
         catch (ArgumentException) { return new(CatalogStatus.Invalid, 0, [new(1, "Código inválido.")]); }
-        var row = new CsvProductRow(1, code, draft.Name.Trim(), draft.Department.Trim(), draft.Unit, code, draft.Cost, draft.SalePrice);
+        var row = new CsvProductRow(1, code, draft.Name.Trim(), draft.Department.Trim(), draft.Unit, draft.CodeIsBarcode ? code : null, draft.Cost, draft.SalePrice);
         return await repository.ImportRetailAsync(new(session.Installation.Scope.TenantId, session.UserId), new([row], []), .30m, ct);
     }
 
