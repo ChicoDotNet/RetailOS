@@ -273,4 +273,38 @@ public sealed class LocalCheckoutTests
         Assert.IsTrue((await inv.GetStockAsync(second.Token, product.Product.Id)).Value!.Quantity >= 0);
         Assert.AreEqual(1, (await checkout.PendingAsync(first.Token)).Count + (await checkout.PendingAsync(second.Token)).Count);
     }
+
+    /// <summary>Reconciles an uncertain sale by its permanent ID after restart and blocks another user or register.</summary>
+    [TestMethod]
+    public async Task ReceiptLookupSurvivesRestartAndIsScopedToActorAndRegister()
+    {
+        var (identity, store, s, inv, shifts, product, cart) = await Setup();
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 100m);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var operation = new CheckoutCommand(cart.Id, cart.ListId, cart.Lines, 200m);
+        var committed = await checkout.CommitAsync(s.Token, operation);
+        Assert.AreEqual(CheckoutStatus.Success, committed.Status);
+        Assert.IsNotNull(committed.Receipt);
+
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        checkout = new CheckoutService(identity, new LocalCheckout(reopened));
+        identity.Logout(s.Token);
+        var newToken = (await identity.LoginAsync("owner", Password)).Session!.Token;
+        var receipt = await checkout.FindReceiptAsync(newToken, operation.SaleId);
+        Assert.AreEqual(committed.Receipt, receipt);
+        Assert.IsNull(await checkout.FindReceiptAsync(newToken, Guid.Empty));
+        Assert.IsNull(await checkout.FindReceiptAsync(newToken, Guid.NewGuid()));
+        Assert.IsNull(await checkout.FindReceiptAsync("unknown", operation.SaleId));
+        Assert.IsNotNull(await identity.CreateRegisterAsync(newToken, "CAJA-02", "Secondary"));
+        var otherRegister = (await identity.LoginAtRegisterAsync("owner", Password, "CAJA-02")).Session!;
+        Assert.IsNull(await checkout.FindReceiptAsync(otherRegister.Token, operation.SaleId));
+        Assert.IsTrue(await identity.CreateUserAsync(newToken, new("cashier", Password, LocalRole.Cashier)));
+        var anotherActor = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.IsNull(await checkout.FindReceiptAsync(anotherActor.Token, operation.SaleId));
+
+        Assert.AreEqual(1.25m, (await inv.GetStockAsync(newToken, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(235m, (await shifts.CurrentAsync(newToken)).Value!.Expected);
+        Assert.AreEqual(1, (await checkout.PendingAsync(newToken)).Count);
+    }
 }
