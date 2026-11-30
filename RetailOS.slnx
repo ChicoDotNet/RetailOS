@@ -8,4 +8,5 @@
   <Project Path="src/RetailOS.Desktop.WinForms/RetailOS.Desktop.WinForms.csproj" />
   <Project Path="src/RetailOS.Persistence.Local/RetailOS.Persistence.Local.csproj" />
   <Project Path="tests/RetailOS.Persistence.Local.Tests/RetailOS.Persistence.Local.Tests.csproj" />
+  <Project Path="src/RetailOS.Tools.Backup/RetailOS.Tools.Backup.csproj" />
 </Solution>
