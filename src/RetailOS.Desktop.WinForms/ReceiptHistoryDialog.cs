@@ -22,6 +22,10 @@ internal sealed class ReceiptHistoryDialog : Form
     private readonly Button lookup = new() { Text = "Consultar folio", AutoSize = true };
     private readonly Label feedback = new() { AutoSize = true, MaximumSize = new Size(780, 0), Text = "Consultando historial…" };
     private readonly Dictionary<Guid, TrainingRefundReceipt> confirmed = new();
+    private WindowsPendingSaleStore? journal;
+    private Uri? journalEndpoint;
+    private Guid journalTerminalId;
+    private string? journalUsername;
     private RefundCommand? pending;
     private bool busy;
     private bool loaded;
@@ -33,6 +37,16 @@ internal sealed class ReceiptHistoryDialog : Form
 
     internal ReceiptHistoryDialog(BranchServiceClient client)
         : this(new RemoteReceiptClient(client), null, null) { }
+
+    internal ReceiptHistoryDialog(BranchServiceClient client, WindowsPendingSaleStore store,
+        Uri endpoint, Guid terminalId, string username)
+        : this(new RemoteReceiptClient(client), null, null)
+    {
+        journal = store;
+        journalEndpoint = endpoint;
+        journalTerminalId = terminalId;
+        journalUsername = username;
+    }
 
     private ReceiptHistoryDialog(IReceiptClient checkout, RefundService? refunds, string? token)
     {
@@ -115,6 +129,15 @@ internal sealed class ReceiptHistoryDialog : Form
         RenderSelection();
         feedback.Text = refunds is null ? "Solo consulta. Se requiere un usuario autorizado para devolver." :
             $"{list.Count} ventas consultadas. Las devoluciones requieren el turno original abierto.";
+        if (journal is not null && journalEndpoint is not null && journalUsername is not null)
+        {
+            var unresolved = journal.List(journalEndpoint, journalTerminalId, journalUsername);
+            if (unresolved.Count > 0)
+            {
+                if (string.IsNullOrWhiteSpace(lookupId.Text)) lookupId.Text = unresolved[0].SaleId.ToString("D");
+                feedback.Text += $" {unresolved.Count} folio(s) de cobro pendiente(s) de aclaración; consulta el GUID completo antes de vender nuevamente.";
+            }
+        }
     }
     private async Task LookupAsync()
     {
@@ -130,6 +153,9 @@ internal sealed class ReceiptHistoryDialog : Form
         sales.SelectedItem = choices.Single(x => x.Receipt.SaleId == id);
         loaded = true;
         RenderSelection();
+        if (journal is not null && journalEndpoint is not null && journalUsername is not null &&
+            journal.List(journalEndpoint, journalTerminalId, journalUsername).Any(x => x.SaleId == id))
+            journal.Remove(id);
         feedback.Text = "Cobro confirmado en el servidor. No lo repitas: este folio ya está registrado.";
     }
 

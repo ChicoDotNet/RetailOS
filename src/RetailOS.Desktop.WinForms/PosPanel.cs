@@ -55,6 +55,10 @@ internal sealed class PosPanel : UserControl
     private ICashShiftClient? shiftClient;
     private BranchServiceClient? branchClient;
     private bool canRefund;
+    private WindowsPendingSaleStore? pendingSaleJournal;
+    private Uri? pendingSaleEndpoint;
+    private Guid pendingSaleTerminalId;
+    private string? pendingSaleUsername;
     private string? token;
     private CartSnapshot? snapshot;
     private bool busy;
@@ -318,9 +322,18 @@ internal sealed class PosPanel : UserControl
                 status.Text = "No se pudieron consultar listas del servidor de sucursal.";
                 return;
             }
+            var journalPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RetailOS", "Terminal", "Pending");
+            var journal = new WindowsPendingSaleStore(journalPath);
+            var unresolved = journal.List(stored.Endpoint, stored.Credential.TerminalId, session.Username);
             branchClient = client;
+            pendingSaleJournal = journal;
+            pendingSaleEndpoint = stored.Endpoint;
+            pendingSaleTerminalId = stored.Credential.TerminalId;
+            pendingSaleUsername = session.Username;
             posBackend = backend;
-            checkoutBackend = backend;
+            checkoutBackend = new JournaledBranchCheckoutBackend(backend, journal, stored.Endpoint,
+                stored.Credential.TerminalId, stored.Credential.RegisterId, session.Username);
             shiftClient = new RemoteCashShiftClient(client);
             pos = new PosSession(backend);
             token = session.Token;
@@ -331,6 +344,8 @@ internal sealed class PosPanel : UserControl
             if (lists.SelectedItem is PriceListInfo list)
                 Apply(await pos.OpenAsync(list.Id), "Caja remota de entrenamiento lista.");
             else status.Text = "No hay listas de precios disponibles en la sucursal.";
+            if (unresolved.Count > 0)
+                status.Text = $"Atención: {unresolved.Count} folio(s) de cobro pendiente(s) de conciliación. Ve a Ventas de prueba antes de iniciar otra venta.";
         }
         catch
         {
@@ -361,6 +376,7 @@ internal sealed class PosPanel : UserControl
         branchClient?.ClearUserSession();
         branchClient?.Dispose();
         branchClient = null;
+        pendingSaleJournal = null; pendingSaleEndpoint = null; pendingSaleTerminalId = Guid.Empty; pendingSaleUsername = null;
         token = null; pos = null; posBackend = null; checkoutBackend = null; shiftClient = null;
         identity = null; shifts = null; checkout = null; refunds = null; canRefund = false; snapshot = null; prices = null; catalog = null;
         if (IsDisposed) return;
@@ -433,7 +449,9 @@ internal sealed class PosPanel : UserControl
         return RunAsync(async () =>
         {
             using var dialog = branchClient is not null
-                ? new ReceiptHistoryDialog(branchClient)
+                ? pendingSaleJournal is { } journal && pendingSaleEndpoint is { } endpoint && pendingSaleUsername is { } user
+                    ? new ReceiptHistoryDialog(branchClient, journal, endpoint, pendingSaleTerminalId, user)
+                    : new ReceiptHistoryDialog(branchClient)
                 : checkout is not null ? new ReceiptHistoryDialog(checkout, canRefund ? refunds : null, token) : null;
             if (dialog is null) { status.Text = "Historial no disponible."; return; }
             dialog.ShowDialog(this);
