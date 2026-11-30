@@ -58,6 +58,7 @@
         <StackPanel Spacing="10">
          <TextBlock Text="Alta rápida · producto con precio" Style="{StaticResource SubtitleTextBlockStyle}"/>
          <TextBlock Text="Crea producto, departamento y precio de Menudeo en una operación. Precios netos antes de impuestos. Existencias iniciales opcionales en la misma operación." TextWrapping="Wrap"/>
+         <Button Content="Descargar catálogo comercial" Click="IndustryDownload_Click"/>
          <Button Content="Instalar paquete comercial firmado" Click="IndustryInstall_Click"/>
          <Button Content="Configurar giros comerciales gratuitos" Click="IndustryConfigure_Click"/>
          <Button Content="Elegir producto del catálogo maestro" Click="IndustryBrowse_Click"/>

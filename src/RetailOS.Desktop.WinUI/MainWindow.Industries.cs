@@ -10,18 +10,24 @@ namespace RetailOS.Desktop.WinUI;
 
 public sealed partial class MainWindow
 {
-    private static LocalIndustryPackageStore? GetPackageStore()
+    private LocalIndustryPackageStore? packageStore;
+    private bool packageTrustLoaded;
+
+    private LocalIndustryPackageStore? GetPackageStore()
     {
+        if (packageTrustLoaded) return packageStore;
         // Trust is provisioned with the application, never imported from a downloaded package.
         var keyPath = Path.Combine(AppContext.BaseDirectory, "publisher-public.spki");
-        if (!File.Exists(keyPath)) return null;
+        if (!File.Exists(keyPath)) { packageTrustLoaded = true; return null; }
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Plugins");
         var assemblyVersion = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 1, 0);
         var coreVersion = new Version(assemblyVersion.Major, assemblyVersion.Minor, Math.Max(0, assemblyVersion.Build));
-        return new LocalIndustryPackageStore(root, File.ReadAllText(keyPath), coreVersion);
+        packageStore = new LocalIndustryPackageStore(root, File.ReadAllText(keyPath), coreVersion);
+        packageTrustLoaded = true;
+        return packageStore;
     }
 
-    private static IIndustryCatalogSource GetIndustrySource() => GetPackageStore() is { } store
+    private IIndustryCatalogSource GetIndustrySource() => GetPackageStore() is { } store
         ? new InstalledIndustryCatalogSource(store) : new EmbeddedIndustryCatalogSource();
 
     private async void IndustryInstall_Click(object sender, RoutedEventArgs args)
@@ -73,6 +79,52 @@ public sealed partial class MainWindow
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is System.Security.Cryptography.CryptographicException)
             {
                 if (token == sessionToken) ShowQuickFeedback(InfoBarSeverity.Error, "Paquete rechazado o no accesible. Verifica origen, firma y versión.");
+            }
+        });
+    }
+
+    private async void IndustryDownload_Click(object sender, RoutedEventArgs args)
+    {
+        if (!catalogCanEdit || catalogBusy) return;
+        await RunCatalogAsync(async (_, token) =>
+        {
+            var store = GetPackageStore();
+            var endpointPath = Path.Combine(AppContext.BaseDirectory, "publisher-catalog-url.txt");
+            if (store is null || !File.Exists(endpointPath))
+            {
+                ShowQuickFeedback(InfoBarSeverity.Warning, "El canal de distribución todavía no está provisionado en esta instalación.");
+                return;
+            }
+            if (!Uri.TryCreate(File.ReadAllText(endpointPath).Trim(), UriKind.Absolute, out var endpoint))
+            {
+                ShowQuickFeedback(InfoBarSeverity.Error, "Canal de distribución inválido.");
+                return;
+            }
+            var choices = new ComboBox { ItemsSource = MexicanIndustryCatalog.Modules, DisplayMemberPath = "Name",
+                Header = "Giro comercial", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var dialog = new ContentDialog { XamlRoot = ShellRoot.XamlRoot, Title = "Descargar catálogo firmado",
+                Content = choices, PrimaryButtonText = "Descargar e instalar", CloseButtonText = "Cancelar",
+                IsPrimaryButtonEnabled = false, DefaultButton = ContentDialogButton.Close };
+            choices.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = choices.SelectedItem is IndustryModule;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken || choices.SelectedItem is not IndustryModule module) return;
+            try
+            {
+                ShowQuickFeedback(InfoBarSeverity.Informational, "Descargando y verificando catálogo…");
+                var result = await Task.Run(async () =>
+                {
+                    using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+                    var bytes = await new IndustryPackageDownload(client, endpoint).DownloadAsync(module.Id);
+                    return await new IndustryPackageInstallation(identity!, store).InstallAsync(token, bytes, expectedModuleId: module.Id);
+                });
+                if (token != sessionToken) return;
+                var success = result is IndustryPackageInstallStatus.Installed or IndustryPackageInstallStatus.AlreadyInstalled;
+                ShowQuickFeedback(success ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+                    success ? "Catálogo verificado y disponible. Habilita el giro si aún no está seleccionado." : "No se instaló: versión anterior, conflicto o sesión sin autorización.");
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException || ex is InvalidDataException ||
+                ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is System.Security.Cryptography.CryptographicException)
+            {
+                if (token == sessionToken) ShowQuickFeedback(InfoBarSeverity.Error, "No se pudo autenticar o descargar el paquete. No se modificó el inventario.");
             }
         });
     }
