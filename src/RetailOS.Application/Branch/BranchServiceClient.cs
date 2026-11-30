@@ -93,6 +93,17 @@ public sealed class BranchServiceClient : IDisposable
         }
     }
 
+    /// <summary>Checks the current terminal-bound user session without fetching business data.</summary>
+    public async Task<bool> CheckSessionAsync(CancellationToken ct = default)
+    {
+        if (userToken is null || terminal is null) return false;
+        using var request = Request(HttpMethod.Get, "api/v1/session/check");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) { userToken = null; return false; }
+        await EnsureSuccessAsync(response, ct);
+        return true;
+    }
+
     /// <summary>Revokes the current user session on the branch server and clears the in-memory token; the terminal remains paired.</summary>
     public async Task LogoutAsync(CancellationToken ct = default)
     {

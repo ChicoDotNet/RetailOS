@@ -51,8 +51,27 @@ public sealed class LocalPosCheckoutBackend(CheckoutService checkout, string tok
 
 public sealed class BranchPosBackend(BranchServiceClient client) : IPosReadBackend, IPosCheckoutBackend
 {
+    private readonly SemaphoreSlim probeGate = new(1, 1);
+    private DateTimeOffset validUntilUtc = DateTimeOffset.MinValue;
+    private bool lastAuthorized;
+
     /// <inheritdoc/>
-    public Task<bool> IsAuthorizedAsync(CancellationToken ct = default) => Task.FromResult(client.HasUserSession);
+    public async Task<bool> IsAuthorizedAsync(CancellationToken ct = default)
+    {
+        if (!client.HasUserSession) return false;
+        var now = DateTimeOffset.UtcNow;
+        if (now < validUntilUtc) return lastAuthorized;
+        await probeGate.WaitAsync(ct);
+        try
+        {
+            now = DateTimeOffset.UtcNow;
+            if (now < validUntilUtc) return lastAuthorized;
+            lastAuthorized = await client.CheckSessionAsync(ct);
+            validUntilUtc = now.AddSeconds(15);
+            return lastAuthorized;
+        }
+        finally { probeGate.Release(); }
+    }
 
     /// <inheritdoc/>
     public async Task<PriceBookResult<IReadOnlyList<PriceListInfo>>> ListsAsync(CancellationToken ct = default)

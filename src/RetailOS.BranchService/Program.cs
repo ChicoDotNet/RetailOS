@@ -73,6 +73,12 @@ app.MapPost("/api/v1/session/login", async (HttpRequest request, LoginRequest bo
         : Results.Unauthorized();
 });
 
+app.MapGet("/api/v1/session/check", async (HttpRequest request, BranchAccessService access, CancellationToken ct) =>
+{
+    var auth = await Authorized(request, access, LocalPermission.ReadCatalog, ct);
+    return auth is null ? Results.Unauthorized() : Results.NoContent();
+});
+
 app.MapPost("/api/v1/session/logout", async (HttpRequest request, BranchAccessService access, ILocalIdentity identity, CancellationToken ct) =>
 {
     var auth = await Authorized(request, access, LocalPermission.ReadCatalog, ct);

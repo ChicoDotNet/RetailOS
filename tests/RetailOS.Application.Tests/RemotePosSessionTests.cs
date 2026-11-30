@@ -41,6 +41,8 @@ public sealed class RemotePosSessionTests
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/api/v1/session/login")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new BranchRemoteSession("remote-token", "cashier", "Cashier", DateTimeOffset.UtcNow.AddHours(1), "Sucursal")) };
+            if (path == "/api/v1/session/check")
+                return new(HttpStatusCode.NoContent);
             if (path == "/api/v1/prices/lists")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { list }) };
             if (path == "/api/v1/catalog/search")
