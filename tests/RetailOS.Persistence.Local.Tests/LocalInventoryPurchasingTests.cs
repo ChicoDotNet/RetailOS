@@ -1,0 +1,153 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using RetailOS.Application.Catalog;
+using RetailOS.Application.Identity;
+using RetailOS.Application.Inventory;
+using RetailOS.Contracts.Inventory;
+using RetailOS.Domain.Catalog;
+using RetailOS.Domain.Inventory;
+using RetailOS.Domain.Purchasing;
+using RetailOS.Persistence.Local;
+using RetailOS.Persistence.Local.Catalog;
+using RetailOS.Persistence.Local.Identity;
+using RetailOS.Persistence.Local.Inventory;
+
+namespace RetailOS.Persistence.Local.Tests;
+
+[TestClass]
+public sealed class LocalInventoryPurchasingTests
+{
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-inventory-" + Guid.NewGuid().ToString("N"));
+    private const string Password = "synthetic inventory owner passphrase";
+    [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+
+    private async Task<(LocalIdentityStore Identity, CatalogService Catalog, InventoryPurchasingService Service,
+        LocalStore Store, string Owner, BranchScope Scope, ProductEntry Product)> Setup()
+    {
+        var identity = new LocalIdentityStore(Path.Combine(folder, "identity.db"));
+        await identity.InitializeAsync();
+        await identity.ProvisionAsync(new("Demo", "Sucursal", "owner", Password));
+        var owner = (await identity.LoginAsync("owner", Password)).Session!;
+        var store = new LocalStore(Path.Combine(folder, "store.db"));
+        await store.InitializeAsync();
+        var catalog = new CatalogService(identity, new LocalCatalogRepository(store));
+        var department = (await catalog.CreateDepartmentAsync(owner.Token, "Abarrotes")).Value!;
+        var piece = UnitOfMeasure.Create("pza", QuantityDimension.Piece, 1m);
+        var box = UnitOfMeasure.Create("caja", QuantityDimension.Piece, 12m);
+        var product = (await catalog.SaveAsync(owner.Token, new(null, 0, "0001", "Leche", department.Id,
+            ProductKind.Stocked, piece, box, piece, ["0012345"]))).Value!;
+        return (identity, catalog, new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store)),
+            store, owner.Token, owner.Installation.Scope, product);
+    }
+
+    private static SupplierDraft Supplier(string name = "Lácteos del Centro") => new(name, "LCE010101AB1", "4491234567", "compras@example.test");
+    private static PurchaseOrderDraft Order(ProductEntry p, Guid supplier, decimal qty = 2m, decimal cost = 240m) =>
+        new(supplier, [new(p.Product.Id, p.Version, qty, cost)]);
+
+    [TestMethod]
+    public async Task SupplierOrderPartialReceiptsAndOutboxAreAtomicAndIdempotent()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = await service.CreateSupplierAsync(owner, Supplier());
+        Assert.AreEqual(InventoryStatus.Success, supplier.Status);
+        Assert.AreEqual(InventoryStatus.Duplicate, (await service.CreateSupplierAsync(owner, Supplier("LÁCTEOS DEL CENTRO"))).Status);
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Value!.Id))).Value!;
+        Assert.AreEqual(PurchaseOrderStatus.Open, order.Status);
+        Assert.AreEqual(12m, order.Lines.Single().PurchaseFactorToStock);
+        var line = order.Lines.Single();
+        var firstReceipt = new ReceiptCommand(Guid.NewGuid(), order.Id, [new(line.Id, 1m)], DateTimeOffset.UtcNow);
+        var first = await service.ReceiveAsync(owner, firstReceipt);
+        Assert.AreEqual(InventoryStatus.Success, first.Status);
+        Assert.AreEqual(PurchaseOrderStatus.PartiallyReceived, first.Value!.Status);
+        Assert.AreEqual(1m, first.Value.Lines.Single().ReceivedQuantity);
+        var stock = (await service.GetStockAsync(owner, product.Product.Id)).Value!;
+        Assert.AreEqual(12m, stock.Quantity);
+        Assert.AreEqual("pza", stock.Unit);
+        var ledger = (await service.GetLedgerAsync(owner, product.Product.Id)).Value!;
+        Assert.AreEqual(1, ledger.Count);
+        Assert.AreEqual(12m, ledger[0].QuantityDelta);
+        Assert.AreEqual(20m, ledger[0].CostPerStockUnit);
+        Assert.AreEqual(firstReceipt.ReceiptId, ledger[0].ReferenceId);
+        var pending = await store.GetPendingAsync(scope);
+        Assert.AreEqual(1, pending.Count);
+        Assert.AreEqual("inventory.stock.changed.v1", pending[0].Kind);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.ReceiveAsync(owner, firstReceipt)).Status);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        var changedReplay = firstReceipt with { Lines = [new(line.Id, 2m)] };
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.ReceiveAsync(owner, changedReplay)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict,
+            (await service.ReceiveAsync(owner, new(Guid.NewGuid(), order.Id, [new(line.Id, 2m)], DateTimeOffset.UtcNow))).Status);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+
+        var second = await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), order.Id, [new(line.Id, 1m)], DateTimeOffset.UtcNow));
+        Assert.AreEqual(InventoryStatus.Success, second.Status);
+        Assert.AreEqual(PurchaseOrderStatus.Received, second.Value!.Status);
+        Assert.AreEqual(24m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(2, (await service.GetLedgerAsync(owner, product.Product.Id)).Value!.Count);
+        Assert.AreEqual(2, (await store.GetPendingAsync(scope)).Count);
+        Assert.AreEqual(InventoryStatus.Conflict,
+            (await service.ReceiveAsync(owner, new(Guid.NewGuid(), order.Id, [new(line.Id, 1m)], DateTimeOffset.UtcNow))).Status);
+    }
+
+    [TestMethod]
+    public async Task OpeningAdjustmentOutAndDuplicateCommandsNeverAllowNegativeStock()
+    {
+        var (_, _, service, _, owner, _, product) = await Setup();
+        var opening = new StockAdjustmentDraft(Guid.NewGuid(), product.Product.Id, product.Version,
+            InventoryMovementKind.Opening, 5m, 10m, "Conteo inicial", default);
+        Assert.AreEqual(InventoryStatus.Success, (await service.AdjustAsync(owner, opening)).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.AdjustAsync(owner, opening)).Status);
+        Assert.AreEqual(5m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(InventoryStatus.Conflict,
+            (await service.AdjustAsync(owner, opening with { Quantity = 4m })).Status);
+        var tooMuch = new StockAdjustmentDraft(Guid.NewGuid(), product.Product.Id, product.Version,
+            InventoryMovementKind.AdjustmentOut, 6m, null, "Merma", default);
+        Assert.AreEqual(InventoryStatus.InsufficientStock, (await service.AdjustAsync(owner, tooMuch)).Status);
+        var loss = tooMuch with { Quantity = 2m };
+        Assert.AreEqual(InventoryStatus.Success, (await service.AdjustAsync(owner, loss)).Status);
+        Assert.AreEqual(3m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(InventoryStatus.Duplicate,
+            (await service.AdjustAsync(owner, opening with { MovementId = Guid.NewGuid() })).Status);
+    }
+
+    [TestMethod]
+    public async Task ManagerCanReceiveAndAdjustButCashierCannotManageInventory()
+    {
+        var (identity, _, service, _, owner, _, product) = await Setup();
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("manager", Password, LocalRole.Manager)));
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var manager = (await identity.LoginAsync("manager", Password)).Session!.Token;
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!.Token;
+        Assert.AreEqual(InventoryStatus.Success, (await service.CreateSupplierAsync(manager, Supplier())).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await service.CreateSupplierAsync(cashier, Supplier("Otro"))).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await service.ListSuppliersAsync(cashier)).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await service.GetStockAsync(cashier, product.Product.Id)).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await service.AdjustAsync(cashier,
+            new(Guid.NewGuid(), product.Product.Id, product.Version, InventoryMovementKind.Opening, 1, 1, "Inicial", default))).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.AdjustAsync(manager,
+            new(Guid.NewGuid(), product.Product.Id, product.Version, InventoryMovementKind.Opening, 1, 1, "Inicial", default))).Status);
+    }
+
+    [TestMethod]
+    public async Task TenantIsolationAndProductVersionAreCheckedAtWriteTime()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var opening = new StockAdjustmentDraft(Guid.NewGuid(), product.Product.Id, product.Version,
+            InventoryMovementKind.Opening, 3m, 10m, "Inicial", default);
+        Assert.AreEqual(InventoryStatus.Success, (await service.AdjustAsync(owner, opening)).Status);
+        var otherIdentity = new LocalIdentityStore(Path.Combine(folder, "other.db"));
+        await otherIdentity.InitializeAsync();
+        await otherIdentity.ProvisionAsync(new("Otra", "Otra", "other", Password));
+        var other = (await otherIdentity.LoginAsync("other", Password)).Session!;
+        var otherService = new InventoryPurchasingService(otherIdentity, new LocalInventoryPurchasing(store));
+        Assert.AreEqual(InventoryStatus.NotFound, (await otherService.GetStockAsync(other.Token, product.Product.Id)).Status);
+        var p = product.Product;
+        var changed = await catalog.SaveAsync(owner, new(p.Id, product.Version, p.Sku, "Leche nueva", p.DepartmentId,
+            p.Kind, p.StockUnit, p.PurchaseUnit, p.SaleUnit, p.Barcodes));
+        Assert.AreEqual(CatalogStatus.Success, changed.Status);
+        Assert.AreEqual(InventoryStatus.VersionConflict, (await service.AdjustAsync(owner,
+            opening with { MovementId = Guid.NewGuid() })).Status);
+        Assert.AreEqual(3m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(scope.BranchId, (await identity.GetInstallationAsync())!.Scope.BranchId);
+    }
+}

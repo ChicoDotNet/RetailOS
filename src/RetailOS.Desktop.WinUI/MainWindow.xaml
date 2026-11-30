@@ -9,6 +9,7 @@
     <NavigationViewItem x:Name="HomeItem" Content="Inicio" Icon="Home" Tag="home"/>
     <NavigationViewItem Content="Simulador de precios" Icon="Calculator" Tag="pricing"/>
     <NavigationViewItem Content="Catálogo" Icon="Library" Tag="catalog"/>
+    <NavigationViewItem x:Name="InventoryItem" Content="Compras e inventario" Icon="Shop" Tag="inventory" Visibility="Collapsed"/>
     <NavigationViewItem Content="Configuración" Icon="Setting" Tag="settings"/>
    </NavigationView.MenuItems>
    <Grid RowDefinitions="Auto,*">
@@ -134,6 +135,60 @@
          </StackPanel>
         </Border>
        </StackPanel>
+      </StackPanel>
+     </StackPanel>
+     <StackPanel x:Name="InventoryPage" Visibility="Collapsed" Spacing="16">
+      <TextBlock x:Name="InventoryFeedback" Text="Inicia sesión como propietario o encargado para administrar compras e inventario." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      <Button x:Name="InventorySignIn" Content="Ir a cuenta y sucursal" Click="InventorySignIn_Click"/>
+      <ProgressRing x:Name="InventoryProgress" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Left"/>
+      <StackPanel x:Name="InventoryWorkspace" Visibility="Collapsed" Spacing="16">
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Proveedores" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBox x:Name="SupplierNameInput" Header="Razón social o nombre comercial" MaxLength="150"/>
+         <TextBox x:Name="SupplierTaxIdInput" Header="RFC / identificador fiscal (opcional)" MaxLength="13"/>
+         <TextBox x:Name="SupplierPhoneInput" Header="Teléfono (opcional)" MaxLength="40"/>
+         <TextBox x:Name="SupplierEmailInput" Header="Correo (opcional)" MaxLength="254"/>
+         <Button Content="Registrar proveedor" Style="{StaticResource AccentButtonStyle}" Click="SupplierCreate_Click"/>
+         <ListView x:Name="SupplierList" MaxHeight="140" DisplayMemberPath="Name" AutomationProperties.Name="Proveedores registrados"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Orden de compra" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBlock Text="Este primer flujo captura un producto por orden. El costo es neto por unidad de compra, antes de impuestos." TextWrapping="Wrap"/>
+         <ComboBox x:Name="PurchaseSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
+         <TextBox x:Name="PurchaseSkuInput" Header="SKU o código de barras" MaxLength="64"/>
+         <TextBox x:Name="PurchaseQtyInput" Header="Cantidad en unidad de compra" Text="1" InputScope="Number"/>
+         <TextBox x:Name="PurchaseCostInput" Header="Costo neto por unidad de compra (MXN)" InputScope="Number"/>
+         <Button Content="Crear orden de compra" Style="{StaticResource AccentButtonStyle}" Click="PurchaseOrderCreate_Click"/>
+         <TextBlock Text="Órdenes recientes" FontWeight="SemiBold"/>
+         <ListView x:Name="PurchaseOrderList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseOrderSelection_Changed"/>
+         <TextBlock x:Name="PurchaseOrderDetails" TextWrapping="Wrap"/>
+         <TextBox x:Name="PurchaseReceiveQtyInput" Header="Cantidad recibida en unidad de compra" Text="1" InputScope="Number"/>
+         <Button Content="Registrar recepción parcial o total" Click="PurchaseReceive_Click"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Existencias y ajustes" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBox x:Name="StockSkuInput" Header="SKU o código de barras" MaxLength="64"/>
+         <Button Content="Consultar existencias y kardex" Click="StockLookup_Click"/>
+         <TextBlock x:Name="StockResult" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+         <ComboBox x:Name="StockAdjustmentKindInput" Header="Tipo de movimiento" SelectedIndex="0">
+          <ComboBoxItem Content="Inventario inicial" Tag="opening"/>
+          <ComboBoxItem Content="Entrada de inventario" Tag="in"/>
+          <ComboBoxItem Content="Salida / merma" Tag="out"/>
+         </ComboBox>
+         <TextBox x:Name="StockAdjustmentQtyInput" Header="Cantidad en unidad de almacén" Text="1" InputScope="Number"/>
+         <TextBox x:Name="StockAdjustmentCostInput" Header="Costo neto por unidad de almacén (opcional)" InputScope="Number"/>
+         <TextBox x:Name="StockAdjustmentReasonInput" Header="Motivo obligatorio" MaxLength="250"/>
+         <Button Content="Registrar movimiento" Click="StockAdjust_Click"/>
+         <TextBlock Text="Kárdex reciente" FontWeight="SemiBold"/>
+         <ListView x:Name="StockLedgerList" MaxHeight="220" DisplayMemberPath="Label"/>
+        </StackPanel>
+       </Border>
+       <TextBlock Text="Primer almacén: Principal. No incluye cuentas por pagar, CFDI, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">
