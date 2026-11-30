@@ -100,4 +100,38 @@ public sealed partial class MainWindow
             ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo y precio; aún no se ha creado el producto.");
         });
     }
+    private async void IndustryBatch_Click(object sender, RoutedEventArgs args)
+    {
+        if (!catalogCanEdit || catalogBusy) return;
+        await RunCatalogAsync(async (_, token) =>
+        {
+            var service = await OpenIndustryAsync();
+            var result = await Task.Run(() => service.ReadAsync(token));
+            if (token != sessionToken) return;
+            if (result.Status != CatalogStatus.Success || result.Value is not { Products.Count: > 0 } state)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, "No hay plantillas disponibles o la sesión expiró."); return; }
+            var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = state.Products,
+                DisplayMemberPath = "Name", MaxHeight = 360 };
+            var panel = new StackPanel { Spacing = 8 };
+            panel.Children.Add(new TextBlock { Text = "Marca los productos que comercializas. Capturarás costo y precio en el CSV antes de importarlo. No se sobrescriben productos existentes.", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(list);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = ShellRoot.XamlRoot, Title = "Preparar altas en lote", Content = panel,
+                PrimaryButtonText = "Preparar CSV", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false
+            };
+            list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItems.Count > 0;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;
+            if (!string.IsNullOrWhiteSpace(CsvInput.Text))
+            {
+                var confirm = new ContentDialog { XamlRoot = ShellRoot.XamlRoot, Title = "Reemplazar borrador CSV",
+                    Content = "El texto actual de importación se reemplazará. No se modificará el inventario.",
+                    PrimaryButtonText = "Reemplazar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;
+            }
+            CsvInput.Text = IndustryCsvDraft.Create(state, list.SelectedItems.Cast<MasterProductTemplate>().Select(x => x.Id));
+            CsvFeedback.Text = "Completa las columnas costo y precio con punto decimal, elige una lista de precios y previsualiza antes de importar. No se han creado productos.";
+            ShowQuickFeedback(InfoBarSeverity.Informational, "Borrador preparado en Importación CSV. Completa costos y precios.");
+        });
+    }
 }

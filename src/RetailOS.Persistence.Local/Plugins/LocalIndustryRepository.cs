@@ -19,7 +19,7 @@ public sealed class LocalIndustryRepository(LocalStore store) : IIndustryReposit
         await using var db = store.CreateContext();
         var row = await db.Set<IndustrySelectionRow>().AsNoTracking().SingleOrDefaultAsync(
             x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId, ct);
-        return Array.AsReadOnly(row is null ? [] : JsonSerializer.Deserialize<string[]>(row.ModuleIdsJson)
+        return Array.AsReadOnly<string>(row is null ? [] : JsonSerializer.Deserialize<string[]>(row.ModuleIdsJson)
             ?? throw new InvalidDataException("Invalid module selection."));
     }
 

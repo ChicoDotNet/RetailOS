@@ -1,0 +1,26 @@
+using RetailOS.Domain.Plugins;
+
+namespace RetailOS.Application.Plugins;
+
+/// <summary>Creates a draft, not an importable price list until the merchant enters cost and price.</summary>
+public static class IndustryCsvDraft
+{
+    public static string Create(IndustrySelection selection, IEnumerable<string> templateIds)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(templateIds);
+        var available = MexicanIndustryCatalog.SelectProducts(selection.ModuleIds).ToDictionary(x => x.Id, StringComparer.Ordinal);
+        var selected = templateIds.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        if (selected.Length == 0 || selected.Any(x => !available.ContainsKey(x)))
+            throw new ArgumentException("Choose available master templates.", nameof(templateIds));
+        static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
+        var lines = new List<string> { "sku,nombre,departamento,unidad,codigo,costo,precio" };
+        foreach (var id in selected)
+        {
+            var product = available[id];
+            lines.Add(string.Join(",", Quote(product.Id.ToUpperInvariant()), Quote(product.Name),
+                Quote(MexicanIndustryCatalog.SuggestedDepartment(id, selection.ModuleIds)), product.Unit, "", "", ""));
+        }
+        return string.Join("\n", lines);
+    }
+}

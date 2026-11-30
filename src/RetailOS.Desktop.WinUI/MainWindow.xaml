@@ -60,6 +60,7 @@
          <TextBlock Text="Crea producto, departamento y precio de Menudeo en una operación. Precios netos antes de impuestos. Existencias iniciales por separado." TextWrapping="Wrap"/>
          <Button Content="Configurar giros comerciales gratuitos" Click="IndustryConfigure_Click"/>
          <Button Content="Elegir producto del catálogo maestro" Click="IndustryBrowse_Click"/>
+         <Button Content="Preparar lote del catálogo maestro (CSV)" Click="IndustryBatch_Click"/>
          <TextBox x:Name="QuickCode" Header="Código de barras o SKU" MaxLength="64"/>
          <CheckBox x:Name="QuickCodeIsBarcode" Content="El código también es un código de barras" IsChecked="True"/>
          <TextBox x:Name="QuickName" Header="Nombre del producto" MaxLength="200"/>
