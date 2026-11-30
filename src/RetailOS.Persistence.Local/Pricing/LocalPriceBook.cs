@@ -62,6 +62,12 @@ public sealed class LocalPriceBook(LocalStore store) : IPriceBookRepository
     {
         await using var db = store.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        return await QuoteInContextAsync(db, tenantId, branchId, productId, listId, quantity, now, ct);
+    }
+
+    internal static async Task<PriceBookResult<SalePrice>> QuoteInContextAsync(LocalDbContext db, Guid tenantId, Guid branchId,
+        Guid productId, Guid listId, decimal quantity, DateTimeOffset now, CancellationToken ct)
+    {
         var product = await db.CatalogProducts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId && x.Active, ct);
         if (product is null) return new(PriceBookStatus.NotFound, null);
         var all = await db.PriceRules.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId &&

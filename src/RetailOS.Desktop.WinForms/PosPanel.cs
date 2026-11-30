@@ -44,6 +44,7 @@ internal sealed class PosPanel : UserControl
     private PriceBookService? prices;
     private PosSession? pos;
     private CashShiftService? shifts;
+    private CheckoutService? checkout;
     private string? token;
     private CartSnapshot? snapshot;
     private bool busy;
@@ -94,7 +95,7 @@ internal sealed class PosPanel : UserControl
             discount, ActionButton("Descuento", DiscountAsync), ActionButton("Quitar línea", RemoveAsync),
             ActionButton("Suspender", HoldAsync), held, ActionButton("Reanudar", ResumeAsync)), 0, 2);
         body.Controls.Add(Flow(new Label { Text = "TOTAL NETO · MXN", AutoSize = true, Margin = new Padding(3, 18, 10, 3) },
-            total, approval, new Label { AutoSize = true, Text = "Sin cobros · sin impuestos · sin movimientos de inventario", Margin = new Padding(3, 18, 3, 3) }), 0, 3);
+            total, approval, ActionButton("F12 · Cobro de prueba", CheckoutAsync), ActionButton("Ventas de prueba", ShowReceiptsAsync), new Label { AutoSize = true, Text = "Solo entrenamiento · neto sin impuestos", Margin = new Padding(3, 18, 3, 3) }), 0, 3);
         workspace.Controls.Add(body);
         Controls.Add(root);
 
@@ -203,6 +204,7 @@ internal sealed class PosPanel : UserControl
                 prices = new PriceBookService(identity, new LocalPriceBook(store));
                 pos = new PosSession(identity, catalog, prices, session.Token);
                 shifts = new CashShiftService(identity, new LocalCashShifts(store));
+                checkout = new CheckoutService(identity, new LocalCheckout(store));
                 var available = await Task.Run(() => prices.ListsAsync(session.Token));
                 if (available.Status != PriceBookStatus.Success)
                 {
@@ -230,12 +232,77 @@ internal sealed class PosPanel : UserControl
     public void EndSession()
     {
         identity?.Logout(token);
-        token = null; pos = null; shifts = null; snapshot = null; prices = null; catalog = null;
+        token = null; pos = null; shifts = null; checkout = null; snapshot = null; prices = null; catalog = null;
         if (IsDisposed) return;
         lines.Rows.Clear(); matches.DataSource = null; lists.DataSource = null; held.DataSource = null;
         total.Text = "$0.00"; approval.Text = "Sin sesión"; sessionLabel.Text = "Sin sesión";
         search.Clear(); quantity.Text = "1"; discount.Text = "0"; password.Clear();
         workspace.Enabled = false; login.Enabled = !busy; logout.Enabled = false;
+    }
+
+    private Task CheckoutAsync()
+    {
+        if (busy || pos is null || checkout is null || snapshot is not { Lines.Count: > 0 } cart)
+        { status.Text = "Agrega productos antes de registrar una venta de prueba."; return Task.CompletedTask; }
+        if (cart.RequiresApproval)
+        { status.Text = "El carrito requiere autorización. Retira el descuento o corrige el precio antes del cobro."; return Task.CompletedTask; }
+        using var dialog = new Form { Text = "Cobro de entrenamiento · MXN", StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(440, 225), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        var cash = new TextBox { Text = cart.Total.ToString("0.00", culture), Width = 140, AccessibleName = "Efectivo recibido MXN" };
+        var ok = new Button { Text = "Registrar venta de prueba", AutoSize = true };
+        var cancel = new Button { Text = "Cancelar", AutoSize = true, DialogResult = DialogResult.Cancel };
+        var notice = new Label { AutoSize = true, MaximumSize = new Size(400, 0), Text = "Solo prueba con datos sintéticos. Modifica existencias y caja locales. No genera CFDI ni incluye impuestos." };
+        var feedback = new Label { AutoSize = true, MaximumSize = new Size(400, 0) };
+        var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        layout.Controls.AddRange([notice, new Label { Text = $"Total neto: {cart.Total.ToString("C2", culture)}", AutoSize = true },
+            new Label { Text = "Efectivo recibido", AutoSize = true }, cash, Flow(ok, cancel), feedback]);
+        dialog.Controls.Add(layout); dialog.CancelButton = cancel; dialog.AcceptButton = ok;
+        decimal received = 0;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNumber(cash, out received) || received < cart.Total || decimal.Round(received, 2) != received)
+            { feedback.Text = "El efectivo debe cubrir el total exacto en centavos."; return; }
+            dialog.DialogResult = DialogResult.OK;
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return Task.CompletedTask;
+        var session = pos;
+        var service = checkout;
+        return RunAsync(async () =>
+        {
+            var result = await Task.Run(() => session.CheckoutCashAsync(service, received));
+            Apply(result.Workspace, "");
+            status.Text = result.Checkout.Status switch
+            {
+                CheckoutStatus.Success or CheckoutStatus.AlreadyRecorded when result.Checkout.Receipt is { } receipt =>
+                    $"Venta de prueba {receipt.SaleId.ToString("N")[..8]} confirmada. Cambio: {receipt.Change.ToString("C2", culture)}.",
+                CheckoutStatus.NoOpenShift => "Abre tu turno de caja antes de cobrar.",
+                CheckoutStatus.PriceChanged => "Precio o producto cambió. Vuelve a capturar la línea.",
+                CheckoutStatus.InsufficientStock => "Existencias insuficientes; no se registró la venta.",
+                CheckoutStatus.ApprovalRequired => "Autorización pendiente; no se registró la venta.",
+                CheckoutStatus.Conflict => "Resultado no confirmado. Revisa Ventas de prueba; repite solo con el mismo efectivo.",
+                CheckoutStatus.Denied => "Sesión o turno no autorizado.",
+                _ => "Datos de cobro inválidos; no se registró la venta."
+            };
+        });
+    }
+
+    private Task ShowReceiptsAsync()
+    {
+        if (checkout is null || token is null) return Task.CompletedTask;
+        var service = checkout;
+        var currentToken = token;
+        return RunAsync(async () =>
+        {
+            var receipts = await Task.Run(() => service.PendingAsync(currentToken));
+            using var dialog = new Form { Text = "Ventas locales de entrenamiento", StartPosition = FormStartPosition.CenterParent,
+                Size = new Size(700, 420) };
+            var list = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Últimas ventas de prueba confirmadas" };
+            foreach (var receipt in receipts)
+                list.Items.Add($"{receipt.AtUtc.LocalDateTime:g} · {receipt.SaleId.ToString("N")[..8]} · Total {receipt.Total.ToString("C2", culture)} · Cambio {receipt.Change.ToString("C2", culture)}");
+            dialog.Controls.Add(list);
+            dialog.ShowDialog(this);
+            status.Text = $"{receipts.Count} ventas de entrenamiento consultadas.";
+        });
     }
 
     private Task ShowShiftAsync()
@@ -247,7 +314,7 @@ internal sealed class PosPanel : UserControl
         {
             using var dialog = new CashShiftDialog(service, currentToken);
             dialog.ShowDialog(this);
-            status.Text = "Turno de caja local. Los carritos todavía no registran ventas.";
+            status.Text = "Turno de caja local de entrenamiento.";
             return Task.CompletedTask;
         });
     }
@@ -381,6 +448,7 @@ internal sealed class PosPanel : UserControl
             case Keys.F4: discount.Focus(); discount.SelectAll(); return true;
             case Keys.F6: _ = HoldAsync(); return true;
             case Keys.F8: held.Focus(); held.DroppedDown = held.Items.Count > 0; return true;
+            case Keys.F12: _ = CheckoutAsync(); return true;
             default: return base.ProcessCmdKey(ref msg, keyData);
         }
     }

@@ -29,6 +29,9 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
     internal DbSet<CashShiftRow> CashShifts => Set<CashShiftRow>();
     internal DbSet<DrawerMovementRow> DrawerMovements => Set<DrawerMovementRow>();
 
+    internal DbSet<TrainingSaleRow> TrainingSales => Set<TrainingSaleRow>();
+    internal DbSet<SaleEventRow> SaleEvents => Set<SaleEventRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureModel(modelBuilder);
 
     internal static void ConfigureModel(ModelBuilder modelBuilder)
@@ -67,6 +70,7 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
         Pricing.PriceModel.Configure(modelBuilder);
         InventoryModel.Configure(modelBuilder);
         CashShiftModel.Configure(modelBuilder);
+        TrainingSaleModel.Configure(modelBuilder);
     }
 }
 

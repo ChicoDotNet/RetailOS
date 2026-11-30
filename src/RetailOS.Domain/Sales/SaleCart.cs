@@ -80,6 +80,11 @@ public sealed class CartWorkspace
         Current = new SaleCart(Guid.NewGuid(), priceListId);
         return id;
     }
+    public void Complete(Guid cartId)
+    {
+        if (Current.Id != cartId || Current.Lines.Count == 0) throw new InvalidOperationException("No matching active cart.");
+        Current = new SaleCart(Guid.NewGuid(), priceListId);
+    }
     public bool Resume(Guid cartId)
     {
         if (Current.Lines.Count != 0 || !held.Remove(cartId, out var cart)) return false;
