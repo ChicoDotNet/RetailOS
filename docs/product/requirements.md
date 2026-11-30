@@ -415,3 +415,6 @@
 | US-006 | Contador factura ticket con trazabilidad | 142–158 | Reintento PAC incierto no emite otro CFDI sin consultar estado |
 
 Todos son escenarios propuestos, no resultados de pruebas. Prioridad MVP para US-001/002/003; restantes según roadmap.
+
+## Criterios complementarios I12.P4b/c
+Sin renumerar RF existentes: alta nueva individual o CSV extendido con precio de menudeo, mayoreo opcional por cantidad mínima en unidad de venta y apertura opcional en unidad de almacén. El tramo de mayoreo aplica a toda la cantidad acumulada de la línea; precio de mayoreo positivo, no superior al menudeo; piezas enteras. Mantener política de margen y autorización, no conceder descuentos sin autorización. Registrar todo el lote en una transacción o nada; rechazar códigos y asociaciones duplicados incluso si SKU cambia. Asociación primaria explícita única por tenant/plantilla, nullable para productos manuales; no inferir ni sobrescribir vínculos históricos. No crear existencias al seleccionar giros. Identidad y permisos derivados de sesión. Formato anterior de 7 columnas permanece compatible.

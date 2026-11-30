@@ -25,12 +25,17 @@ jobs:
       - name: Restore, build, test and coverage
         shell: pwsh
         run: ./scripts/verify.ps1
-      - name: Publish hybrid development package
+      - name: Smoke test authenticated industry packages
         shell: pwsh
-        run: ./scripts/run-hybrid.ps1 -NoLaunch
+        run: ./scripts/test-industry-packages.ps1
+      - name: Stage self-contained hybrid payload for ClickOnce
+        shell: pwsh
+        run: ./scripts/stage-clickonce.ps1 -Version 0.1.0.0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/test-results
+          path: |
+            artifacts/test-results
+            artifacts/clickonce-stage/0.1.0.0/payload-inventory.json
           if-no-files-found: warn

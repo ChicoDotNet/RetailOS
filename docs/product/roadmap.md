@@ -113,3 +113,9 @@ Escenario orientativo de planeación: 48 × 1–5 días efectivos = 48–240 dí
 
 ## Repriorización aprobada — POS gratuito local-first
 No sustituye las iteraciones ni renumera RF. I12.P1–P4: 70 giros, persistencia, selección, importación asistida, inventario inicial atómico en alta rápida. I12.P6a: 201 plantillas genéricas prioritarias; no equivale a catálogo comercial completo. Siguiente: P4b mayoreo y descuentos, P4c lotes de apertura y asociación persistente al maestro; P5 ClickOnce y paquetes autenticados, P6b GTIN autorizados y cobertura medida. Mantener I13 MultiCaja y especialización local I14–I24. Cloud optativo posterior; M2–M4 marketplace multicomercio y red logística diferidos por decisión PO. Consultar handoff para evidencia y próximos pasos.
+
+### Seguimiento I12.P4b/c
+PR #30 integrado, 201 plantillas y apertura rápida validadas. Candidato siguiente: mayoreo por umbral en la misma lista, una asociación primaria por tenant/plantilla y CSV extendido con apertura por fila. Las variantes manuales permanecen sin asociación hasta definir modelo de variantes. Descuentos manuales conservan autorización existente; promociones complejas I21. Siguiente P5: empaquetado híbrido ClickOnce, firma/versionado y gestor de paquetes de datos; después P6b y MultiCaja. Ver handoff para CI y QA.
+
+### Seguimiento I12.P5
+P4b/c: CI de corrección 3fa7779 verde; PR #32 pendiente de integración. P5a contrato autenticado, P5b almacenamiento versionado, P5c herramienta de publicación/instalación local, P5d staging híbrido Windows y gate CI en código. Restan P5e consumo de catálogos descargados por el POS y activación autorizada, P5f distribución HTTPS y política de recuperación/rotación de confianza, P5g ClickOnce firmado y validado instalación/actualización. 11/48 iteraciones principales recorridas, I12 abierta, 36 posteriores; subincrementos P no se suman al numerador.

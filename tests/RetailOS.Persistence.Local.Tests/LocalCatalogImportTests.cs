@@ -5,6 +5,7 @@ using RetailOS.Application.Inventory;
 using RetailOS.Persistence.Local.Inventory;
 using RetailOS.Domain.Inventory;
 using RetailOS.Application.Pricing;
+using RetailOS.Application.Sales;
 using RetailOS.Persistence.Local.Catalog;
 using RetailOS.Persistence.Local.Identity;
 using RetailOS.Persistence.Local.Pricing;
@@ -145,5 +146,84 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { OpeningQuantity = -1m })).Status);
         Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
         Assert.AreEqual(0, (await prices.ListsAsync(token)).Value!.Count);
+    }
+
+    /// <summary>Checks automatic price tiers in one list, including the approval floor and atomic rejection of invalid tiers.</summary>
+    [TestMethod]
+    public async Task WholesaleTierAppliesAtThresholdWithoutSwitchingPriceList()
+    {
+        var (identity, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("VOL-1", "Leche", "Abarrotes", "pza", 15m, 25m,
+            false, 12m, 20m, 6m);
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, draft.Code)).Value!.Single();
+        var list = (await prices.ListsAsync(token)).Value!.Single();
+        Assert.AreEqual(25m, (await prices.QuoteAsync(token, product.Product.Id, list.Id, 5m)).Value!.UnitPrice);
+        var bulk = (await prices.QuoteAsync(token, product.Product.Id, list.Id, 6m)).Value!;
+        Assert.AreEqual(20m, bulk.UnitPrice);
+        Assert.IsTrue(bulk.RequiresApproval);
+        var pos = new PosSession(identity, catalog, prices, token);
+        Assert.AreEqual(PosStatus.Success, (await pos.OpenAsync(list.Id)).Status);
+        Assert.AreEqual(125m, (await pos.AddCodeAsync(draft.Code, 5m)).Cart!.Total);
+        Assert.AreEqual(120m, (await pos.AddCodeAsync(draft.Code, 1m)).Cart!.Total);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesalePrice = 26m })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesaleMinimumQuantity = null })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesaleMinimumQuantity = 2.5m })).Status);
+        Assert.AreEqual(1, (await catalog.SearchAsync(token, "")).Value!.Count);
+    }
+
+    /// <summary>Checks stable template identity independently of the mutable commercial SKU.</summary>
+    [TestMethod]
+    public async Task MasterLinkSurvivesSkuChangeAndRejectsDuplicateTemplate()
+    {
+        var (_, token, catalog, _, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("LIM-001", "Limón", "Frutería", "kg", 15m, 25m,
+            false, MasterTemplateId: "mx.generic.lemon");
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, "LIM-001")).Value!.Single();
+        Assert.AreEqual("mx.generic.lemon", product.MasterTemplateId);
+        var p = product.Product;
+        var updated = await catalog.SaveAsync(token, new(p.Id, product.Version, "LIM-002", p.Name, p.DepartmentId,
+            p.Kind, p.StockUnit, p.PurchaseUnit, p.SaleUnit, p.Barcodes, true));
+        Assert.AreEqual(CatalogStatus.Success, updated.Status);
+        Assert.AreEqual("mx.generic.lemon", updated.Value!.MasterTemplateId);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.CreateQuickAsync(token, draft with { Code = "LIM-003" })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", MasterTemplateId = "unknown" })).Status);
+        Assert.AreEqual(1, (await catalog.SearchAsync(token, "mx.generic.lemon")).Value!.Count);
+    }
+
+    /// <summary>Imports an extended CSV as one transaction including per-row opening quantities and quantity prices.</summary>
+    [TestMethod]
+    public async Task ExtendedCsvCreatesOpeningStockAndPricesAndRejectsRepeatedBatch()
+    {
+        var (identity, token, catalog, prices, import, list) = await Setup();
+        const string csv = "sku,nombre,departamento,unidad,codigo,costo,precio,plantilla,existencia,mayoreo,cantidad_mayoreo\n" +
+            "BULK-LIM,Limón,Frutería,kg,,10,20,mx.generic.lemon,3.5,18,2\n" +
+            "BULK-HB,Lápiz,Papelería,pza,,2,5,mx.generic.pencil-hb,12,4,6";
+        Assert.AreEqual(CatalogStatus.Success, (await import.ImportNewAsync(token, list, csv, .30m)).Status);
+        var products = (await catalog.SearchAsync(token, "")).Value!;
+        Assert.AreEqual(2, products.Count);
+        var lime = products.Single(x => x.Product.Sku == "BULK-LIM");
+        var pencil = products.Single(x => x.Product.Sku == "BULK-HB");
+        var inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(new LocalStore(Path.Combine(folder, "store.db"))));
+        Assert.AreEqual(3.5m, (await inventory.GetStockAsync(token, lime.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(12m, (await inventory.GetStockAsync(token, pencil.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(18m, (await prices.QuoteAsync(token, lime.Product.Id, list, 2m)).Value!.UnitPrice);
+        Assert.AreEqual("mx.generic.lemon", lime.MasterTemplateId);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.ImportNewAsync(token, list, csv, .30m)).Status);
+        Assert.AreEqual(3.5m, (await inventory.GetStockAsync(token, lime.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await inventory.GetLedgerAsync(token, lime.Product.Id)).Value!.Count);
+    }
+
+    /// <summary>Rejects an entire batch when a later row contains a fractional piece quantity.</summary>
+    [TestMethod]
+    public async Task ExtendedCsvRejectsInvalidOpeningWithoutPartialImport()
+    {
+        var (_, token, catalog, _, import, list) = await Setup();
+        const string csv = "sku,nombre,departamento,unidad,codigo,costo,precio,plantilla,existencia,mayoreo,cantidad_mayoreo\n" +
+            "LIM,Limón,Frutería,kg,,10,20,mx.generic.lemon,3.5,,\n" +
+            "HB,Lápiz,Papelería,pza,,2,5,mx.generic.pencil-hb,0.5,,";
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.ImportNewAsync(token, list, csv, .30m)).Status);
+        Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
     }
 }

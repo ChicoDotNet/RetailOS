@@ -61,6 +61,8 @@
          <Button Content="Configurar giros comerciales gratuitos" Click="IndustryConfigure_Click"/>
          <Button Content="Elegir producto del catálogo maestro" Click="IndustryBrowse_Click"/>
          <Button Content="Preparar lote del catálogo maestro (CSV)" Click="IndustryBatch_Click"/>
+         <TextBlock x:Name="QuickMasterLabel" Text="Sin vínculo con plantilla maestra" TextWrapping="Wrap"/>
+         <Button Content="Quitar vínculo de plantilla (alta manual)" Click="QuickClearMaster_Click"/>
          <TextBox x:Name="QuickCode" Header="Código de barras o SKU" MaxLength="64"/>
          <CheckBox x:Name="QuickCodeIsBarcode" Content="El código también es un código de barras" IsChecked="True"/>
          <TextBox x:Name="QuickName" Header="Nombre del producto" MaxLength="200"/>
@@ -68,6 +70,9 @@
          <ComboBox x:Name="QuickUnit" Header="Unidad de venta y almacén" SelectedIndex="0"><ComboBoxItem Content="Pieza"/><ComboBoxItem Content="Kilogramo"/><ComboBoxItem Content="Litro"/><ComboBoxItem Content="Metro"/></ComboBox>
          <TextBox x:Name="QuickCost" Header="Costo neto unitario (MXN)" InputScope="Number"/>
          <TextBox x:Name="QuickSalePrice" Header="Precio neto unitario (MXN)" InputScope="Number"/>
+         <TextBox x:Name="QuickWholesalePrice" Header="Precio de mayoreo unitario (opcional)" InputScope="Number"/>
+         <TextBox x:Name="QuickWholesaleQuantity" Header="Cantidad mínima de mayoreo (unidad de venta)" InputScope="Number"/>
+         <TextBlock Text="El precio de mayoreo se aplica automáticamente a toda la línea al alcanzar la cantidad mínima; se conserva el control de margen." TextWrapping="Wrap"/>
          <TextBox x:Name="QuickOpening" Header="Existencia inicial (opcional, en unidad de almacén)" InputScope="Number"/>
          <Button Content="Crear producto con precio e inventario" Style="{StaticResource AccentButtonStyle}" Click="QuickProduct_Click"/>
          <InfoBar x:Name="QuickFeedback" IsOpen="False" IsClosable="True"/>
@@ -102,7 +107,7 @@
           <TextBox x:Name="RuleEnd" Header="Vigente hasta (ISO 8601 con zona; opcional)"/>
           <Button Content="Guardar nueva regla" Style="{StaticResource AccentButtonStyle}" Click="PriceRuleSave_Click"/>
           <TextBlock Text="Importación CSV de altas nuevas" Style="{StaticResource SubtitleTextBlockStyle}"/>
-          <TextBlock Text="Pega el contenido de un CSV UTF-8 separado por comas, con punto decimal. Encabezados: sku,nombre,departamento,unidad,codigo,costo,precio. Unidades: pza, kg, l, m. Guarda códigos como texto en Excel. Se usa la lista elegida y el margen mínimo anterior." TextWrapping="Wrap"/>
+          <TextBlock Text="Pega el contenido de un CSV UTF-8 separado por comas, con punto decimal. Encabezados básicos: sku,nombre,departamento,unidad,codigo,costo,precio. Extensión opcional: plantilla,existencia,mayoreo,cantidad_mayoreo. Unidades: pza, kg, l, m. Guarda códigos como texto en Excel. Se usa la lista elegida y el margen mínimo anterior." TextWrapping="Wrap"/>
           <TextBox x:Name="CsvInput" Header="Contenido CSV" AcceptsReturn="True" TextWrapping="NoWrap" Height="150" MaxLength="2000000"/>
           <Button Content="Previsualizar CSV" Click="CsvPreview_Click"/>
           <TextBlock x:Name="CsvFeedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>

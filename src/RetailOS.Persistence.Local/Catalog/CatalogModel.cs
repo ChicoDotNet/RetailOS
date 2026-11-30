@@ -25,6 +25,8 @@ internal static class CatalogModel
             b.Property(x => x.Id).HasColumnType("TEXT");
             b.Property(x => x.DepartmentId).HasColumnType("TEXT");
             b.Property(x => x.Sku).HasColumnType("TEXT").IsRequired();
+            b.Property(x => x.MasterTemplateId).HasColumnType("TEXT");
+            b.HasIndex(x => new { x.TenantId, x.MasterTemplateId }).IsUnique();
             b.Property(x => x.Name).HasColumnType("TEXT").IsRequired();
             b.Property(x => x.NameSearch).HasColumnType("TEXT").IsRequired();
             b.Property(x => x.Kind).HasColumnType("INTEGER");
@@ -82,6 +84,7 @@ internal sealed class CatalogProductRow
     public Guid Id { get; set; }
     public Guid DepartmentId { get; set; }
     public string Sku { get; set; } = "";
+    public string? MasterTemplateId { get; set; }
     public string Name { get; set; } = "";
     public string NameSearch { get; set; } = "";
     public int Kind { get; set; }

@@ -28,6 +28,14 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
         => ImportCoreAsync(actor, priceListId, preview, minimumMargin, ct);
 
     /// <inheritdoc/>
+    public Task<ImportResult> ImportNewWithOpeningAsync(CatalogActor actor, BranchScope scope, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default)
+    {
+        if (scope.TenantId != actor.TenantId || scope.BranchId == Guid.Empty || scope.DeviceId == Guid.Empty || !preview.IsValid)
+            return Task.FromResult(new ImportResult(CatalogStatus.Invalid, 0, [new(0, "Sucursal o existencias inválidas.")]));
+        return ImportCoreAsync(actor, priceListId, preview, minimumMargin, ct, scope);
+    }
+
+    /// <inheritdoc/>
     public Task<ImportResult> ImportRetailOpeningAsync(CatalogActor actor, BranchScope scope, CsvPreview preview, decimal quantity, decimal minimumMargin, CancellationToken ct = default)
     {
         if (scope.TenantId != actor.TenantId || scope.BranchId == Guid.Empty || scope.DeviceId == Guid.Empty ||
@@ -73,7 +81,15 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
         var conflicts = preview.Rows.Where(x => existing.Contains(x.Sku) || (x.Barcode is not null && existing.Contains(x.Barcode)))
             .Select(x => new CsvIssue(x.Row, "SKU o código ya registrado. No se importó ningún producto.")).ToArray();
         if (conflicts.Length > 0) return new(CatalogStatus.Duplicate, 0, conflicts);
+        var masterIds = preview.Rows.Select(x => x.MasterTemplateId).OfType<string>().ToArray();
+        var legacySkus = masterIds.Select(x => x.ToUpperInvariant()).ToArray();
+        if (masterIds.Distinct(StringComparer.Ordinal).Count() != masterIds.Length ||
+            await db.CatalogProducts.AnyAsync(x => x.TenantId == tenant && ((x.MasterTemplateId != null && masterIds.Contains(x.MasterTemplateId)) || legacySkus.Contains(x.Sku)), ct))
+            return new(CatalogStatus.Duplicate, 0, [new(0, "La plantilla maestra ya tiene un producto vinculado. No se importó ningún producto.")]);
         var now = DateTimeOffset.UtcNow;
+        WarehouseRow? openingWarehouse = null;
+        if (openingScope is { } branch)
+            openingWarehouse = await LocalInventoryPurchasing.EnsureWarehouseAsync(db, branch.TenantId, branch.BranchId, ct);
         foreach (var row in preview.Rows)
         {
             ct.ThrowIfCancellationRequested();
@@ -96,7 +112,7 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
             db.CatalogProducts.Add(new CatalogProductRow
             {
                 TenantId = tenant, Id = product.Id, DepartmentId = department.Id, Sku = product.Sku,
-                Name = product.Name, NameSearch = Fold(product.Name), Kind = (int)product.Kind, Dimension = (int)dimension,
+                Name = product.Name, MasterTemplateId = row.MasterTemplateId, NameSearch = Fold(product.Name), Kind = (int)product.Kind, Dimension = (int)dimension,
                 StockSymbol = row.Unit, StockFactor = 1m, PurchaseSymbol = row.Unit, PurchaseFactor = 1m,
                 SaleSymbol = row.Unit, SaleFactor = 1m, Version = 1, Active = true
             });
@@ -105,13 +121,13 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
             db.CatalogHistory.Add(new CatalogHistoryRow
             {
                 TenantId = tenant, ProductId = product.Id, Version = 1, ActorId = actor.UserId,
-                AtUtc = now, Snapshot = JsonSerializer.Serialize(new ProductEntry(product, 1, true))
+                AtUtc = now, Snapshot = JsonSerializer.Serialize(new ProductEntry(product, 1, true, row.MasterTemplateId))
             });
-            if (openingScope is { } scope)
+            var quantity = row.OpeningQuantity ?? openingQuantity;
+            if (openingScope is { } scope && openingWarehouse is { } warehouse && quantity > 0m)
             {
-                var warehouse = await LocalInventoryPurchasing.EnsureWarehouseAsync(db, scope.TenantId, scope.BranchId, ct);
                 var movement = StockMovement.Create(Guid.NewGuid(), product.Id, InventoryMovementKind.Opening,
-                    openingQuantity, row.Cost, null, "Inventario inicial · alta rápida", actor.UserId, now);
+                    quantity, row.Cost, null, "Inventario inicial · alta de catálogo", actor.UserId, now);
                 var status = await LocalInventoryPurchasing.ApplyStockAsync(db, scope, warehouse.Id, movement, ct);
                 if (status != RetailOS.Application.Inventory.InventoryStatus.Success)
                     return new(CatalogStatus.Invalid, 0, [new(row.Row, "No se pudo registrar la existencia inicial.")]);
@@ -124,6 +140,14 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
                 Value = row.SalePrice, Increment = .01m, MinimumMargin = minimumMargin, MinimumQuantity = 0m,
                 ValidFrom = now, ActorId = actor.UserId, CreatedAt = now
             });
+            if (row.WholesalePrice is decimal bulk && row.WholesaleMinimumQuantity is decimal minimum)
+                db.PriceRules.Add(new PriceRuleRow
+                {
+                    TenantId = tenant, Id = Guid.NewGuid(), ProductId = product.Id, ProductVersion = 1,
+                    ListId = priceListId, Version = 1, Cost = row.Cost, Method = (int)PriceMethod.Fixed,
+                    Value = bulk, Increment = .01m, MinimumMargin = minimumMargin, MinimumQuantity = minimum,
+                    ValidFrom = now, ActorId = actor.UserId, CreatedAt = now
+                });
         }
         try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteExtendedErrorCode: 1555 or 2067 })

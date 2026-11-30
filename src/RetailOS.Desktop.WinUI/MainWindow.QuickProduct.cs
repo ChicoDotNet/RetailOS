@@ -6,16 +6,32 @@ namespace RetailOS.Desktop.WinUI;
 
 public sealed partial class MainWindow
 {
+    private string? quickMasterTemplateId;
+
+    private void SetQuickMaster(string? id)
+    {
+        quickMasterTemplateId = id;
+        QuickMasterLabel.Text = id is null ? "Sin vínculo con plantilla maestra" : $"Plantilla vinculada: {id}";
+    }
+
+    private void QuickClearMaster_Click(object sender, RoutedEventArgs args)
+    {
+        if (!catalogBusy && catalogCanEdit) SetQuickMaster(null);
+    }
+
     private async void QuickProduct_Click(object sender, RoutedEventArgs args)
     {
         if (!catalogCanEdit || catalogBusy) return;
         decimal cost, salePrice;
-        decimal? opening = null;
-        try { cost = PriceNumber(QuickCost.Text); salePrice = PriceNumber(QuickSalePrice.Text); if (!string.IsNullOrWhiteSpace(QuickOpening.Text)) opening = PriceNumber(QuickOpening.Text); }
+        decimal? opening = null, wholesalePrice = null, wholesaleQuantity = null;
+        try { cost = PriceNumber(QuickCost.Text); salePrice = PriceNumber(QuickSalePrice.Text); if (!string.IsNullOrWhiteSpace(QuickOpening.Text)) opening = PriceNumber(QuickOpening.Text);
+            if (!string.IsNullOrWhiteSpace(QuickWholesalePrice.Text)) wholesalePrice = PriceNumber(QuickWholesalePrice.Text);
+            if (!string.IsNullOrWhiteSpace(QuickWholesaleQuantity.Text)) wholesaleQuantity = PriceNumber(QuickWholesaleQuantity.Text);
+        }
         catch (ArgumentException)
-        { ShowQuickFeedback(InfoBarSeverity.Warning, "Revisa costo, precio y existencia inicial."); return; }
+        { ShowQuickFeedback(InfoBarSeverity.Warning, "Revisa costo, precios, cantidad de mayoreo y existencia inicial."); return; }
         var draft = new QuickProductDraft(QuickCode.Text, QuickName.Text, QuickDepartment.Text,
-            QuickUnit.SelectedIndex switch { 1 => "kg", 2 => "l", 3 => "m", _ => "pza" }, cost, salePrice, QuickCodeIsBarcode.IsChecked == true, opening);
+            QuickUnit.SelectedIndex switch { 1 => "kg", 2 => "l", 3 => "m", _ => "pza" }, cost, salePrice, QuickCodeIsBarcode.IsChecked == true, opening, wholesalePrice, wholesaleQuantity, quickMasterTemplateId);
         await RunCatalogAsync(async (service, token) =>
         {
             if (catalogImport is null) { ShowQuickFeedback(InfoBarSeverity.Error, "El catálogo local no está disponible."); return; }
@@ -30,9 +46,12 @@ public sealed partial class MainWindow
                     return;
                 }
                 CatalogQuery.Text = draft.Code;
-                QuickCode.Text = QuickName.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = "";
+                QuickCode.Text = QuickName.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = "";
+                SetQuickMaster(null);
                 QuickCodeIsBarcode.IsChecked = true;
-                ShowQuickFeedback(InfoBarSeverity.Success, draft.OpeningQuantity is > 0 ? "Producto, precio e inventario inicial registrados. Margen mínimo: 30%." : "Producto y precio guardados en Menudeo. Sin existencia inicial. Margen mínimo: 30%.");
+                ShowQuickFeedback(InfoBarSeverity.Success, "Producto y precios guardados en Menudeo." +
+                    (draft.WholesalePrice.HasValue ? " Mayoreo automático configurado." : "") +
+                    (draft.OpeningQuantity is > 0 ? " Inventario inicial registrado." : " Sin existencia inicial.") + " Margen mínimo: 30%.");
                 await RefreshCatalogAsync(service, token);
                 await RefreshPriceListsAsync(token);
             }

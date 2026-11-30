@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     private async void IndustryBrowse_Click(object sender, RoutedEventArgs args)
     {
         if (!catalogCanEdit || catalogBusy) return;
-        await RunCatalogAsync(async (_, token) =>
+        await RunCatalogAsync(async (catalogService, token) =>
         {
             var service = await OpenIndustryAsync();
             var result = await Task.Run(() => service.ReadAsync(token));
@@ -91,29 +91,55 @@ public sealed partial class MainWindow
             list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is MasterProductTemplate;
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken ||
                 list.SelectedItem is not MasterProductTemplate product) return;
+            var existing = await Task.Run(() => catalogService.SearchAsync(token, product.Id, true, 100));
+            if (token != sessionToken) return;
+            if (existing.Status != CatalogStatus.Success)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, CatalogMessage(existing.Status, "")); return; }
+            var linked = existing.Value?.FirstOrDefault(x => x.MasterTemplateId == product.Id ||
+                x.Product.Sku == product.Id.ToUpperInvariant());
+            if (linked is not null)
+            {
+                SetQuickMaster(null);
+                QuickCode.Text = QuickName.Text = QuickDepartment.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = "";
+                QuickCodeIsBarcode.IsChecked = true;
+                CatalogQuery.Text = linked.Product.Sku;
+                CatalogInactive.IsChecked = !linked.Active;
+                await RefreshCatalogAsync(catalogService, token);
+                if (token == sessionToken) ShowQuickFeedback(InfoBarSeverity.Informational, "Ya existe un producto para esta plantilla. Se muestran sus datos; no se creó otro.");
+                return;
+            }
+            SetQuickMaster(product.Id);
             QuickCode.Text = product.Id.ToUpperInvariant();
             QuickCodeIsBarcode.IsChecked = false;
             QuickName.Text = product.Name;
             QuickDepartment.Text = MexicanIndustryCatalog.SuggestedDepartment(product.Id, state.ModuleIds);
             QuickUnit.SelectedIndex = product.Unit == "kg" ? 1 : 0;
-            QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = "";
+            QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = "";
             ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo, precio y existencia opcional; aún no se ha creado el producto.");
         });
     }
     private async void IndustryBatch_Click(object sender, RoutedEventArgs args)
     {
         if (!catalogCanEdit || catalogBusy) return;
-        await RunCatalogAsync(async (_, token) =>
+        await RunCatalogAsync(async (catalogService, token) =>
         {
             var service = await OpenIndustryAsync();
             var result = await Task.Run(() => service.ReadAsync(token));
             if (token != sessionToken) return;
             if (result.Status != CatalogStatus.Success || result.Value is not { Products.Count: > 0 } state)
             { ShowQuickFeedback(InfoBarSeverity.Warning, "No hay plantillas disponibles o la sesión expiró."); return; }
-            var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = state.Products,
+            var existing = await Task.Run(() => catalogService.SearchAsync(token, "mx.generic.", true, 500));
+            if (token != sessionToken) return;
+            if (existing.Status != CatalogStatus.Success || existing.Value is null)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, CatalogMessage(existing.Status, "")); return; }
+            var imported = existing.Value.Select(x => x.MasterTemplateId ?? x.Product.Sku.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+            var available = state.Products.Where(x => !imported.Contains(x.Id)).ToArray();
+            if (available.Length == 0)
+            { ShowQuickFeedback(InfoBarSeverity.Informational, "No quedan plantillas nuevas en los giros seleccionados."); return; }
+            var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = available,
                 DisplayMemberPath = "Name", MaxHeight = 360 };
             var panel = new StackPanel { Spacing = 8 };
-            panel.Children.Add(new TextBlock { Text = "Marca los productos que comercializas. Capturarás costo y precio en el CSV antes de importarlo. No se sobrescriben productos existentes.", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = $"Marca los productos que comercializas. {state.Products.Count - available.Length} plantillas existentes omitidas. Captura costo, precio y existencia opcional en el CSV. No se sobrescriben productos existentes.", TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(list);
             var dialog = new ContentDialog
             {
@@ -129,9 +155,9 @@ public sealed partial class MainWindow
                     PrimaryButtonText = "Reemplazar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close };
                 if (await confirm.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;
             }
-            CsvInput.Text = IndustryCsvDraft.Create(state, list.SelectedItems.Cast<MasterProductTemplate>().Select(x => x.Id));
-            CsvFeedback.Text = "Completa las columnas costo y precio con punto decimal, elige una lista de precios y previsualiza antes de importar. No se han creado productos.";
-            ShowQuickFeedback(InfoBarSeverity.Informational, "Borrador preparado en Importación CSV. Completa costos y precios.");
+            CsvInput.Text = IndustryCsvDraft.Create(state, list.SelectedItems.Cast<MasterProductTemplate>().Select(x => x.Id), extended: true);
+            CsvFeedback.Text = "Completa costo y precio, existencia y mayoreo opcionales con punto decimal; conserva la plantilla y elige una lista antes de importar. No se han creado productos.";
+            ShowQuickFeedback(InfoBarSeverity.Informational, "Borrador preparado en Importación CSV. Completa costos, precios y existencias opcionales.");
         });
     }
 }
