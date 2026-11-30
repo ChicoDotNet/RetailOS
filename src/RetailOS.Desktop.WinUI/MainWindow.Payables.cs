@@ -23,6 +23,7 @@ public sealed partial class MainWindow
     private void ResetPayableWorkspace()
     {
         pendingSupplierPayable = null; pendingSupplierPayment = null;
+        ResetSupplierReturnWorkspace();
         PurchaseReceiptList.ItemsSource = null; PurchaseReceiptDetails.Text = "";
         PayableReceiptSelection.Text = "Selecciona una recepción de la orden anterior.";
         PayableList.ItemsSource = null; PayableTotals.Text = ""; PayableDetails.Text = "";
@@ -45,9 +46,12 @@ public sealed partial class MainWindow
     private void PurchaseReceiptSelection_Changed(object sender, SelectionChangedEventArgs args)
     {
         if (!initialized) return;
+        ResetReturnSelection();
         if (PurchaseReceiptList.SelectedItem is not ReceiptDisplay row)
         { PurchaseReceiptDetails.Text = ""; PayableReceiptSelection.Text = "Selecciona una recepción de la orden anterior."; return; }
         var receipt = row.Receipt;
+        SupplierReturnLine.ItemsSource = receipt.Lines.Select(x => new ReturnLineDisplay(x)).ToArray();
+        SupplierReturnLine.SelectedIndex = receipt.Lines.Count > 0 ? 0 : -1;
         var names = selectedPurchaseOrder?.Lines.ToDictionary(x => x.Id, x => x.Sku + " · " + x.ProductName);
         PurchaseReceiptDetails.Text = string.Join("\n", receipt.Lines.Select(x =>
             $"{names?.GetValueOrDefault(x.OrderLineId) ?? x.ProductId.ToString("D")} · {x.PurchaseQuantity:G29} {x.PurchaseUnit} · neto {x.NetTotal.ToString("C2", culture)}"));
@@ -114,8 +118,9 @@ public sealed partial class MainWindow
         if (!initialized) return;
         if (PayableList.SelectedItem is not PayableDisplay row) { PayableDetails.Text = ""; return; }
         var account = row.Account;
-        PayableDetails.Text = $"Factura {account.Reference} · neto {account.NetAmount.ToString("C2", culture)} · pagado {account.Paid.ToString("C2", culture)} · saldo {account.Balance.ToString("C2", culture)}"
-            + "\n" + string.Join("\n", account.Payments.Select(x => $"{x.PaidOn:yyyy-MM-dd} · {x.Method} · {x.Reference} · {x.Amount.ToString("C2", culture)}"));
+        PayableDetails.Text = $"Factura {account.Reference} · neto {account.NetAmount.ToString("C2", culture)} · pagado {account.Paid.ToString("C2", culture)} · créditos {account.Credited.ToString("C2", culture)} · saldo {account.Balance.ToString("C2", culture)}"
+            + "\n" + string.Join("\n", account.Payments.Select(x => $"{x.PaidOn:yyyy-MM-dd} · {x.Method} · {x.Reference} · {x.Amount.ToString("C2", culture)}"))
+            + "\n" + string.Join("\n", (account.Credits ?? []).Select(x => $"Crédito {x.IssueDate:yyyy-MM-dd} · {x.Reference} · {x.Amount.ToString("C2", culture)}"));
     }
 
     private async void PayablePayment_Click(object sender, RoutedEventArgs args)
