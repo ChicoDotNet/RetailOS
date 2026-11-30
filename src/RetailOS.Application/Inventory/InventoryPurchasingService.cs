@@ -49,6 +49,16 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
             : new(InventoryStatus.Success, await repository.ListOrdersAsync(session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, ct));
     }
 
+    /// <summary>Lists purchase receipts for an order in the authorized branch.</summary>
+    public async Task<InventoryResult<IReadOnlyList<PurchaseReceiptInfo>>> ListReceiptsAsync(string token, Guid orderId, CancellationToken ct = default)
+    {
+        var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (session is null) return new(InventoryStatus.Denied, null);
+        if (orderId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        return new(InventoryStatus.Success, await repository.ListReceiptsAsync(
+            session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, orderId, ct));
+    }
+
     /// <summary>Records a purchase receipt and corresponding stock movements, using the receipt identifier to prevent duplication.</summary>
     public async Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(string token, ReceiptCommand command, CancellationToken ct = default)
     {
