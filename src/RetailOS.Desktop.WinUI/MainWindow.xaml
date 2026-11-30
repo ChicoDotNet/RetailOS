@@ -252,6 +252,14 @@
           <TextBox x:Name="RegisterCodeInput" Header="Código de caja (ej. CAJA-02)" MaxLength="64"/>
           <TextBox x:Name="RegisterNameInput" Header="Nombre de caja" MaxLength="100"/>
           <Button x:Name="CreateRegisterButton" Content="Registrar caja" Click="CreateRegister_Click"/>
+          <TextBlock Text="Terminales MultiCaja" Style="{StaticResource SubtitleTextBlockStyle}"/>
+          <TextBox x:Name="PairRegisterCodeInput" Header="Caja para vincular" Text="CAJA-01" MaxLength="64"/>
+          <TextBox x:Name="PairTerminalNameInput" Header="Nombre de terminal" MaxLength="100"/>
+          <Button x:Name="CreatePairingButton" Content="Generar código de vinculación" Click="CreatePairing_Click"/>
+          <TextBlock x:Name="PairingResultText" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock x:Name="TerminalSummary" TextWrapping="Wrap"/>
+          <TextBox x:Name="RevokeTerminalIdInput" Header="ID de terminal a revocar" MaxLength="36"/>
+          <Button x:Name="RevokeTerminalButton" Content="Revocar terminal" Click="RevokeTerminal_Click"/>
          </StackPanel>
         </StackPanel>
        </StackPanel>

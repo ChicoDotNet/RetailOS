@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         // Never mutate template children or internal WinUI controls.
         foreach (var control in new Control[] { CompanyInput, BranchInput, OwnerInput, OwnerPassword, OwnerConfirm,
             ProvisionButton, LoginUsername, LoginPassword, LoginButton, LogoutButton, NewUsername, NewPassword,
-            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton, RegisterCodeInput, RegisterNameInput, CreateRegisterButton, RegisterOverviewButton })
+            NewRole, CreateUserButton, DisableUsername, DisableUserButton, RetryIdentityButton, RegisterCodeInput, RegisterNameInput, CreateRegisterButton, RegisterOverviewButton, PairRegisterCodeInput, PairTerminalNameInput, CreatePairingButton, RevokeTerminalIdInput, RevokeTerminalButton })
             control.IsEnabled = enabled;
     }
 
@@ -134,7 +134,14 @@ public sealed partial class MainWindow
         {
             var items = await Task.Run(() => registers.ListRegistersAsync(session.Token));
             RegisterSummary.Text = string.Join("\n", items.Select(x => $"{x.Code} · {x.Name}"));
+            if (identity is ILocalTerminalEnrollment terminals)
+            {
+                var enrolled = await Task.Run(() => terminals.ListTerminalsAsync(session.Token));
+                TerminalSummary.Text = enrolled.Count == 0 ? "No hay terminales vinculadas." :
+                    string.Join("\n", enrolled.Select(x => $"{x.Id} · caja {items.FirstOrDefault(r => r.Id == x.RegisterId)?.Code ?? x.RegisterId.ToString("N")[..8]} · {x.Name} · {(x.Enabled ? "activa" : "revocada")}"));
+            }
         }
+        else TerminalSummary.Text = "";
         InstallationStatus.Text = info is null ? "Configura una sucursal ficticia en Configuración. No se registran ventas."
             : $"{info.Company} · {info.Branch} · {(session is null ? "Sin sesión" : "Sesión local activa")} · Sin ventas reales";
         OnCatalogIdentityChanged(session);
@@ -278,5 +285,47 @@ public sealed partial class MainWindow
                 $"\nTotal esperado (turnos abiertos): {items.Sum(x => x.Shift.Expected):C2}";
             NotifyIdentity(new(IdentityNoticeKind.Success, "Cajas consultadas", "Consulta de entrenamiento; no modifica saldos."));
         }, "register-overview");
+    }
+
+    private async void CreatePairing_Click(object sender, RoutedEventArgs args)
+    {
+        if (!RequireIdentity(true) || identity is not ILocalTerminalEnrollment terminals) return;
+        var token = sessionToken!;
+        var register = PairRegisterCodeInput.Text;
+        var name = PairTerminalNameInput.Text;
+        await RunIdentityAsync(async () =>
+        {
+            var offer = await Task.Run(() => terminals.CreateTerminalPairingAsync(token, register, name));
+            await RefreshIdentityAsync();
+            if (offer is null)
+            {
+                PairingResultText.Text = "";
+                NotifyIdentity(new(IdentityNoticeKind.Warning, "Código no generado", "Revisa la caja, el nombre y tus permisos."));
+                return;
+            }
+            PairTerminalNameInput.Text = "";
+            PairingResultText.Text = $"Código de un solo uso: {offer.Code}\nVence: {offer.ExpiresAtUtc.LocalDateTime:g}. Entrégalo únicamente a la terminal que vas a vincular.";
+            NotifyIdentity(new(IdentityNoticeKind.Success, "Código temporal generado", "El código no contiene la contraseña del usuario y solo puede utilizarse una vez."));
+        }, "terminal-pairing");
+    }
+
+    private async void RevokeTerminal_Click(object sender, RoutedEventArgs args)
+    {
+        if (!RequireIdentity(true) || identity is not ILocalTerminalEnrollment terminals ||
+            !Guid.TryParse(RevokeTerminalIdInput.Text.Trim(), out var terminalId))
+        {
+            NotifyIdentity(new(IdentityNoticeKind.Warning, "ID requerido", "Escribe un identificador de terminal válido."));
+            return;
+        }
+        var token = sessionToken!;
+        await RunIdentityAsync(async () =>
+        {
+            var revoked = await Task.Run(() => terminals.RevokeTerminalAsync(token, terminalId));
+            await RefreshIdentityAsync();
+            if (revoked) RevokeTerminalIdInput.Text = "";
+            NotifyIdentity(new(revoked ? IdentityNoticeKind.Success : IdentityNoticeKind.Warning,
+                revoked ? "Terminal revocada" : "Terminal no revocada",
+                revoked ? "La credencial de esa terminal dejó de ser válida." : "Verifica el ID, el estado y tus permisos."));
+        }, "terminal-revoke");
     }
 }
