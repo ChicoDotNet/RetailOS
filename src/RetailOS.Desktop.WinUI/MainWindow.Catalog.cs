@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private sealed record CatalogDisplayRow(ProductEntry Entry)
     {
         public string Label => $"{Entry.Product.Sku} · {Entry.Product.Name} · {Entry.Product.SaleUnit.Symbol}" +
-            (Entry.Active ? "" : " · Inactivo");
+            (Entry.Active ? "" : " · Inactivo") + (Entry.MasterTemplateId is null ? "" : " · Plantilla vinculada");
     }
 
     private void OnCatalogIdentityChanged(AuthenticatedSession? session)
@@ -35,6 +35,7 @@ public sealed partial class MainWindow
             CatalogInactive.IsChecked = false;
             ClearProductEditor();
             CatalogCount.Text = "";
+            SetQuickMaster(null);
         }
         if (session is null) ClearPriceWorkspace();
         catalogCanEdit = session is not null && LocalPermissions.Allows(session.Role, LocalPermission.ManageCatalog);
@@ -42,7 +43,7 @@ public sealed partial class MainWindow
         CatalogWorkspace.Visibility = session is null ? Visibility.Collapsed : Visibility.Visible;
         CatalogEditPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         QuickProductPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
-        if (session is null) { QuickCodeIsBarcode.IsChecked = true; QuickCode.Text = QuickName.Text = QuickDepartment.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = ""; QuickFeedback.IsOpen = false; }
+        if (session is null) { QuickCodeIsBarcode.IsChecked = true; QuickCode.Text = QuickName.Text = QuickDepartment.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = ""; SetQuickMaster(null); QuickFeedback.IsOpen = false; }
         PriceAdminPanel.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         CatalogInactive.Visibility = catalogCanEdit ? Visibility.Visible : Visibility.Collapsed;
         if (session is null) CatalogFeedback.Text = "Inicia sesión para consultar el catálogo.";

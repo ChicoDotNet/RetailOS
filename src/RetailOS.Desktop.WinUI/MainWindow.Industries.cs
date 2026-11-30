@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     private async void IndustryBrowse_Click(object sender, RoutedEventArgs args)
     {
         if (!catalogCanEdit || catalogBusy) return;
-        await RunCatalogAsync(async (_, token) =>
+        await RunCatalogAsync(async (catalogService, token) =>
         {
             var service = await OpenIndustryAsync();
             var result = await Task.Run(() => service.ReadAsync(token));
@@ -91,12 +91,27 @@ public sealed partial class MainWindow
             list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is MasterProductTemplate;
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken ||
                 list.SelectedItem is not MasterProductTemplate product) return;
+            var existing = await Task.Run(() => catalogService.SearchAsync(token, product.Id, true, 100));
+            if (token != sessionToken) return;
+            if (existing.Status != CatalogStatus.Success)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, CatalogMessage(existing.Status, "")); return; }
+            var linked = existing.Value?.FirstOrDefault(x => x.MasterTemplateId == product.Id ||
+                x.Product.Sku == product.Id.ToUpperInvariant());
+            if (linked is not null)
+            {
+                CatalogQuery.Text = linked.Product.Sku;
+                CatalogInactive.IsChecked = !linked.Active;
+                await RefreshCatalogAsync(catalogService, token);
+                if (token == sessionToken) ShowQuickFeedback(InfoBarSeverity.Informational, "Ya existe un producto para esta plantilla. Se muestran sus datos; no se creó otro.");
+                return;
+            }
+            SetQuickMaster(product.Id);
             QuickCode.Text = product.Id.ToUpperInvariant();
             QuickCodeIsBarcode.IsChecked = false;
             QuickName.Text = product.Name;
             QuickDepartment.Text = MexicanIndustryCatalog.SuggestedDepartment(product.Id, state.ModuleIds);
             QuickUnit.SelectedIndex = product.Unit == "kg" ? 1 : 0;
-            QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = "";
+            QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = "";
             ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo, precio y existencia opcional; aún no se ha creado el producto.");
         });
     }
