@@ -48,12 +48,15 @@ public sealed class BranchServiceClientTests
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new BranchRemoteSession(userToken, "owner", "Owner", DateTimeOffset.UtcNow.AddHours(1), "Sucursal")) };
             Assert.AreEqual("Bearer", request.Headers.Authorization!.Scheme);
             Assert.AreEqual(userToken, request.Headers.Authorization.Parameter);
+            if (request.RequestUri.AbsolutePath == "/api/v1/session/logout") return new(HttpStatusCode.NoContent);
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<RetailOS.Application.Catalog.ProductEntry>()) };
         }), new Uri("https://branch.example.test:7443/"));
         Assert.IsNotNull(await client.PairAsync("ABC"));
         Assert.IsNotNull(await client.LoginAsync("owner", "synthetic password"));
         Assert.AreEqual(0, (await client.SearchAsync("limon")).Count);
-        Assert.AreEqual(3, calls);
+        await client.LogoutAsync();
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => client.SearchAsync("limon"));
+        Assert.AreEqual(4, calls);
     }
 
     /// <summary>Invalid pairing and login responses do not create authenticated client state.</summary>
