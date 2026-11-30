@@ -74,7 +74,7 @@ public sealed class LocalStoreTests
         await using var sql = connection.CreateCommand();
         sql.CommandText = "CREATE TRIGGER reject_outbox BEFORE INSERT ON Outbox BEGIN SELECT RAISE(ABORT, 'fault injection'); END;";
         await sql.ExecuteNonQueryAsync();
-        await Assert.ThrowsExceptionAsync<DbUpdateException>(() => store.RecordAsync(scope, movement));
+        await Assert.ThrowsExactlyAsync<DbUpdateException>(() => store.RecordAsync(scope, movement));
         Assert.IsNull(await store.GetMovementAsync(scope, movement.MovementId));
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
         sql.CommandText = "DROP TRIGGER reject_outbox;";
@@ -86,9 +86,9 @@ public sealed class LocalStoreTests
     public async Task InvalidScopeQuantityOrLimitIsRejected()
     {
         var store = new LocalStore(DbPath); await store.InitializeAsync();
-        await Assert.ThrowsExceptionAsync<ArgumentException>(() => store.RecordAsync(scope with { TenantId = Guid.Empty }, movement));
-        await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(() => store.RecordAsync(scope, movement with { Quantity = 0 }));
-        await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(() => store.GetPendingAsync(scope, 0));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => store.RecordAsync(scope with { TenantId = Guid.Empty }, movement));
+        await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() => store.RecordAsync(scope, movement with { Quantity = 0 }));
+        await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() => store.GetPendingAsync(scope, 0));
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
     }
 

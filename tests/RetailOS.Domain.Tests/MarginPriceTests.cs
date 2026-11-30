@@ -20,19 +20,19 @@ public sealed class MarginPriceTests
 
     [TestMethod]
     public void RF050_RejectsNegativeCost()
-        => Assert.ThrowsException<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(-1m, .3m, 1m));
+        => Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(-1m, .3m, 1m));
 
     [TestMethod]
     public void RF050_RejectsInvalidMargin()
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, 1m, 1m));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, -.01m, 1m));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, 1m, 1m));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, -.01m, 1m));
     }
 
     [TestMethod]
     public void RF052_RejectsNonPositiveIncrement()
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, .3m, 0m));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, .3m, -1m));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, .3m, 0m));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MarginPrice.Calculate(1m, .3m, -1m));
     }
 }
