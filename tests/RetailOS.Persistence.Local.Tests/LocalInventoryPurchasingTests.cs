@@ -389,4 +389,36 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(0, (await sourcing.CompareAsync(owner, p.Id, 2m, today)).Value!.Count);
         Assert.AreEqual(InventoryStatus.VersionConflict, (await sourcing.RecordAsync(owner, first with { Id = Guid.NewGuid(), Reference = "OLD" })).Status);
     }
+
+    /// <summary>Suggests replenishment from stock plus outstanding orders, never creating a new order or ignoring incompatible pending units.</summary>
+    [TestMethod]
+    public async Task ReplenishmentIncludesIncomingAndBlocksIncompatibleOrders()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id, 2m))).Value!;
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), order.Id, [new(order.Lines.Single().Id, 1m)], default))).Status);
+        var sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var suggestion = (await sourcing.SuggestAsync(owner, product.Product.Id, 30m, 50m, 1m)).Value!;
+        Assert.AreEqual(12m, suggestion.OnHand);
+        Assert.AreEqual(12m, suggestion.Incoming);
+        Assert.AreEqual(24m, suggestion.Position);
+        Assert.AreEqual(3m, suggestion.PurchaseQuantity);
+        Assert.AreEqual(60m, suggestion.ProjectedStock);
+        Assert.AreEqual(0m, (await sourcing.SuggestAsync(owner, product.Product.Id, 20m, 50m, 1m)).Value!.PurchaseQuantity);
+        Assert.AreEqual(InventoryStatus.Invalid, (await sourcing.SuggestAsync(owner, product.Product.Id, 50m, 20m, 1m)).Status);
+        Assert.AreEqual(1, (await service.ListOrdersAsync(owner)).Value!.Count);
+        Assert.AreEqual(1, (await store.GetPendingAsync(scope)).Count);
+        var p = product.Product;
+        var newBox = UnitOfMeasure.Create("caja", QuantityDimension.Piece, 6m);
+        Assert.AreEqual(CatalogStatus.Success, (await catalog.SaveAsync(owner, new(p.Id, product.Version, p.Sku, p.Name,
+            p.DepartmentId, p.Kind, p.StockUnit, newBox, p.SaleUnit, p.Barcodes))).Status);
+        var blocked = (await sourcing.SuggestAsync(owner, p.Id, 30m, 50m, 1m)).Value!;
+        Assert.IsTrue(blocked.RequiresReview);
+        Assert.AreEqual(0m, blocked.PurchaseQuantity);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await sourcing.SuggestAsync(cashier.Token, p.Id, 30m, 50m, 1m)).Status);
+    }
 }
