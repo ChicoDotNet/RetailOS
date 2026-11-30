@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using RetailOS.Application.Branch;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
 using RetailOS.Application.Pricing;
