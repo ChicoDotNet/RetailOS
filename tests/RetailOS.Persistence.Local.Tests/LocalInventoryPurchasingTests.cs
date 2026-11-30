@@ -347,4 +347,130 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(InventoryStatus.Denied, (await service.ListPurchaseCostsAsync(cashier.Token, product.Product.Id)).Status);
         Assert.AreEqual(24m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
     }
+
+    /// <summary>Compares valid supplier offers in frozen purchase units without creating stock, debt or orders.</summary>
+    [TestMethod]
+    public async Task SupplierOffersCompareOnlyCompatibleValidQuantityAndDate()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var a = (await service.CreateSupplierAsync(owner, Supplier("A"))).Value!;
+        var b = (await service.CreateSupplierAsync(owner, Supplier("B"))).Value!;
+        var sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var today = new DateOnly(2026, 11, 30);
+        var first = new SupplierOfferDraft(Guid.NewGuid(), product.Product.Id, product.Version, a.Id, "A-001", 240m, 1m, today, today.AddDays(7), 2);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.RecordAsync(owner, first)).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await sourcing.RecordAsync(owner, first)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await sourcing.RecordAsync(owner, first with { UnitCost = 241m })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await sourcing.RecordAsync(owner, first with { Id = Guid.NewGuid() })).Status);
+        var second = first with { Id = Guid.NewGuid(), SupplierId = b.Id, Reference = "B-001", UnitCost = 216m, MinimumQuantity = 2m, LeadDays = 4 };
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.RecordAsync(owner, second)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.RecordAsync(owner, second with
+        { Id = Guid.NewGuid(), Reference = "EXPIRED", ValidFrom = today.AddDays(-5), ValidUntil = today.AddDays(-1), UnitCost = 100m })).Status);
+        var one = (await sourcing.CompareAsync(owner, product.Product.Id, 1m, today)).Value!;
+        Assert.AreEqual(a.Id, one.Single().SupplierId);
+        var two = (await sourcing.CompareAsync(owner, product.Product.Id, 2m, today)).Value!;
+        Assert.AreEqual(2, two.Count);
+        Assert.AreEqual(b.Id, two[0].SupplierId);
+        Assert.AreEqual(18m, two[0].CostPerStockUnit);
+        Assert.AreEqual(0, (await sourcing.CompareAsync(owner, product.Product.Id, 2m, today.AddDays(8))).Value!.Count);
+        Assert.AreEqual(0, (await service.ListOrdersAsync(owner)).Value!.Count);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await sourcing.CompareAsync(cashier.Token, product.Product.Id, 2m, today)).Status);
+        Assert.AreEqual(InventoryStatus.Denied, (await sourcing.RecordAsync(cashier.Token, first)).Status);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        Assert.AreEqual(2, (await new SupplierSourcingService(identity, new LocalSupplierSourcing(reopened))
+            .CompareAsync(owner, product.Product.Id, 2m, today)).Value!.Count);
+        var p = product.Product;
+        Assert.AreEqual(CatalogStatus.Success, (await catalog.SaveAsync(owner, new(p.Id, product.Version, p.Sku, "Leche actualizada",
+            p.DepartmentId, p.Kind, p.StockUnit, p.PurchaseUnit, p.SaleUnit, p.Barcodes))).Status);
+        Assert.AreEqual(0, (await sourcing.CompareAsync(owner, p.Id, 2m, today)).Value!.Count);
+        Assert.AreEqual(InventoryStatus.VersionConflict, (await sourcing.RecordAsync(owner, first with { Id = Guid.NewGuid(), Reference = "OLD" })).Status);
+    }
+
+    /// <summary>Suggests replenishment from stock plus outstanding orders, never creating a new order or ignoring incompatible pending units.</summary>
+    [TestMethod]
+    public async Task ReplenishmentIncludesIncomingAndBlocksIncompatibleOrders()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id, 2m))).Value!;
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), order.Id, [new(order.Lines.Single().Id, 1m)], default))).Status);
+        var sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var suggestion = (await sourcing.SuggestAsync(owner, product.Product.Id, 30m, 50m, 1m)).Value!;
+        Assert.AreEqual(12m, suggestion.OnHand);
+        Assert.AreEqual(12m, suggestion.Incoming);
+        Assert.AreEqual(24m, suggestion.Position);
+        Assert.AreEqual(3m, suggestion.PurchaseQuantity);
+        Assert.AreEqual(60m, suggestion.ProjectedStock);
+        Assert.AreEqual(0m, (await sourcing.SuggestAsync(owner, product.Product.Id, 20m, 50m, 1m)).Value!.PurchaseQuantity);
+        Assert.AreEqual(InventoryStatus.Invalid, (await sourcing.SuggestAsync(owner, product.Product.Id, 50m, 20m, 1m)).Status);
+        Assert.AreEqual(1, (await service.ListOrdersAsync(owner)).Value!.Count);
+        Assert.AreEqual(1, (await store.GetPendingAsync(scope)).Count);
+        var p = product.Product;
+        var newBox = UnitOfMeasure.Create("caja", QuantityDimension.Piece, 6m);
+        Assert.AreEqual(CatalogStatus.Success, (await catalog.SaveAsync(owner, new(p.Id, product.Version, p.Sku, p.Name,
+            p.DepartmentId, p.Kind, p.StockUnit, newBox, p.SaleUnit, p.Barcodes))).Status);
+        var blocked = (await sourcing.SuggestAsync(owner, p.Id, 30m, 50m, 1m)).Value!;
+        Assert.IsTrue(blocked.RequiresReview);
+        Assert.AreEqual(0m, blocked.PurchaseQuantity);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await sourcing.SuggestAsync(cashier.Token, p.Id, 30m, 50m, 1m)).Status);
+    }
+
+    /// <summary>Withdraws a supplier offer with actor and reason, preserves its history and prevents further selection.</summary>
+    [TestMethod]
+    public async Task WithdrawalExcludesOfferButRetainsItsAuditHistory()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var date = new DateOnly(2026, 11, 30);
+        var draft = new SupplierOfferDraft(Guid.NewGuid(), product.Product.Id, product.Version, supplier.Id,
+            "Q-01", 240m, 1m, date, date.AddDays(30), 2);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.RecordAsync(owner, draft)).Status);
+        Assert.AreEqual(1, (await sourcing.CompareAsync(owner, product.Product.Id, 1m, date)).Value!.Count);
+        Assert.AreEqual(InventoryStatus.Invalid, (await sourcing.WithdrawAsync(owner, draft.Id, "")).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await sourcing.WithdrawAsync(cashier.Token, draft.Id, "Retirada")).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.WithdrawAsync(owner, draft.Id, "Proveedor retiró oferta")).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await sourcing.WithdrawAsync(owner, draft.Id, "Proveedor retiró oferta")).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await sourcing.WithdrawAsync(owner, draft.Id, "Otro motivo")).Status);
+        Assert.AreEqual(0, (await sourcing.CompareAsync(owner, product.Product.Id, 1m, date)).Value!.Count);
+        var archived = (await sourcing.ListAsync(owner, product.Product.Id)).Value!.Single();
+        Assert.AreEqual("Proveedor retiró oferta", archived.WithdrawalReason);
+        Assert.IsNotNull(archived.WithdrawnAtUtc);
+        Assert.IsNotNull(archived.WithdrawnBy);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await sourcing.RecordAsync(owner, draft)).Status);
+        Assert.AreEqual(0, (await sourcing.CompareAsync(owner, product.Product.Id, 1m, date)).Value!.Count);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+    }
+
+    /// <summary>Prevents another tenant from reading, withdrawing or creating offers for foreign products and suppliers.</summary>
+    [TestMethod]
+    public async Task SupplierSourcingRejectsCrossTenantAccess()
+    {
+        var (identity, _, service, store, owner, _, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var date = new DateOnly(2026, 11, 30);
+        var draft = new SupplierOfferDraft(Guid.NewGuid(), product.Product.Id, product.Version, supplier.Id, "Q-01", 240m, 1m, date, date, 0);
+        Assert.AreEqual(InventoryStatus.Success, (await sourcing.RecordAsync(owner, draft)).Status);
+        var otherIdentity = new LocalIdentityStore(Path.Combine(folder, "other-sourcing.db"));
+        await otherIdentity.InitializeAsync();
+        Assert.IsTrue(await otherIdentity.ProvisionAsync(new("Other", "Other", "other", Password)));
+        var other = (await otherIdentity.LoginAsync("other", Password)).Session!;
+        var foreign = new SupplierSourcingService(otherIdentity, new LocalSupplierSourcing(store));
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.ListAsync(other.Token, draft.ProductId)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.CompareAsync(other.Token, draft.ProductId, 1m, date)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.RecordAsync(other.Token, draft)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.WithdrawAsync(other.Token, draft.Id, "Foreign")).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.SuggestAsync(other.Token, draft.ProductId, 1m, 2m, 1m)).Status);
+        Assert.AreEqual(1, (await sourcing.CompareAsync(owner, draft.ProductId, 1m, date)).Value!.Count);
+    }
 }

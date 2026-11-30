@@ -2,7 +2,7 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** I12: POS de entrenamiento, inventario y respaldo offline; I12.P1–P4/P6a integrado (201 plantillas); I12.P4b/c y P5a–d integrados; I13a–d integrados; candidato I13e/f: servicio de sucursal, terminales enroladas, concurrencia y POS WinForms local/remoto sobre un backend común. I12 P5f/g sigue parcial. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I12: POS de entrenamiento, 70 plugins, 201 plantillas; distribución/QA piloto pendientes. I13a–f integrados en dev; QA físico LAN pendiente. I14a–f integrados; I14g–j candidato: cotizaciones, abastecimiento y retirada auditada. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
 - [Operación del servicio local de sucursal](docs/operations/branch-service.md)
@@ -48,3 +48,6 @@ El POS remoto mantiene un journal cifrado de **folios de venta pendientes de con
 Órdenes multilínea de hasta 200 productos, cancelación auditada antes de recibir, recepción parcial por partida o completa, consulta de recepciones y costos netos, conciliación manual de factura neta y abonos externos de entrenamiento. [I14: alcance y QA](docs/iterations/I14-purchase-orders.md). No sustituye contabilidad fiscal ni ejecuta pagos.
 
 La consulta de existencias incluye historial de costos de recepciones por proveedor (sin cotizaciones ni órdenes pendientes), antes de impuestos y con versión/unidad históricas.
+
+### I14g–j — Abastecimiento candidato
+Cotizaciones manuales por producto/proveedor, comparación por fecha/cantidad, preparación de partida sin emisión automática, retirada auditada y sugerencia de compra según existencia, pedidos compatibles y umbrales indicados. [Alcance y QA](docs/iterations/I14-supplier-sourcing.md).

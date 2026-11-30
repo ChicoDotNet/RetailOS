@@ -131,10 +131,10 @@
 | ID | Capacidad | Estado |
 |---|---|---|
 | RF095 | Proveedores | Backlog |
-| RF096 | Varios proveedores por producto | Backlog |
+| RF096 | Varios proveedores por producto | Parcial candidato: relación mediante cotización; asociación independiente pendiente |
 | RF097 | Solicitudes internas | Backlog |
 | RF098 | Solicitudes de cotización | Backlog |
-| RF099 | Comparar cotizaciones | Backlog |
+| RF099 | Comparar cotizaciones | Candidato: comparativa manual por SKU, fecha y cantidad |
 | RF100 | Órdenes de compra | Backlog |
 | RF101 | Recepciones parciales y totales | Backlog |
 | RF102 | Conciliación orden, recepción y factura | Backlog |
@@ -142,7 +142,7 @@
 | RF104 | Historial de costos | Backlog |
 | RF105 | Cuentas por pagar | Backlog |
 | RF106 | Crédito y vencimientos | Backlog |
-| RF107 | Sugerencias de compra | Backlog |
+| RF107 | Sugerencias de compra | Candidato: posición de inventario con umbrales manuales |
 | RF108 | Evaluación de proveedor | Backlog |
 | RF109 | Gastos de adquisición | Backlog |
 | RF110 | Importar XML CFDI | Backlog |
@@ -442,3 +442,9 @@ La terminal Windows conserva referencias pendientes de conciliación en archivos
 La creación acepta OrderId opcional generado por el cliente; mismo tenant/sucursal/actor/ID y contenido canónico devuelve AlreadyRecorded aun si la orden cambió de estado. Un ID existente con contenido diferente no se duplica. El legado sin hash no adquiere una identidad de reintento retroactiva. Cancelar solamente orden abierta sin mercancía recibida, preservando motivo, actor y fecha; no cambiar stock. Hasta 200 productos distintos, cantidad y costo por unidad de compra congelados. Recepción multilínea atómica, cantidades pendientes no negativas, replay por ReceiptId. Consulta de recibos usa cantidades históricas y costo congelado; no crea deuda por recibir. Cuenta de entrenamiento: exclusivamente una factura manual neta MXN de importe exacto de una recepción (una cuenta por recibo, referencia de factura única por proveedor y tenant), fecha emisión/vencimiento, sin impuestos/CFDI; no admite diferencias ni agrupa recibos aún. Abonos externos ya realizados (importe centavos positivo, fecha, medio, referencia), sin exceder saldo; ID idempotente y referencia única por cuenta, sin transferencia ni retiro de caja. Permiso ManagePurchasing para propietario/encargado; no cajero. No editar/borrar cuentas o pagos; reversión auditada posterior. UI muestra saldo neto y vencido por fecha del equipo. No contabilizar estos registros como obligaciones fiscales de producción.
 
 RF104: historial de costos de compra por producto/proveedor desde recepciones reales, con fecha de registro, versión de producto, unidades, factor y costo histórico neto; solo consulta autorizada de sucursal. Comparar unidades/versiones compatibles. No tratar una cotización como costo recibido ni aplicar automáticamente a precios.
+
+### I14g–j
+- Registrar oferta manual por SKU/proveedor/sucursal, referencia única, versión de producto y unidad/factor congelados, neto MXN positivo, mínimo positivo, vigencia inclusiva y plazo estimado 0–365 días; conservar historial. Reintento del mismo ID/actor/contenido idempotente; referencia repetida o cambio de contenido no duplica oferta.
+- Comparar solo proveedores activos, ofertas no retiradas, vigentes, cantidad mínima satisfecha y versión de catálogo exacta. Mejor oferta por proveedor según menor costo neto, luego plazo; no tratar cotización como costo recibido. No incluye fletes, impuestos, descuentos escalonados, aprobación RFQ ni integración de correo. Preparar partida manual para hoy solo tras revalidar oferta y con borrador vacío; no adjudicar/emitir automáticamente.
+- Retirada irreversible con motivo, actor y fecha, sin borrar ni alterar su precio; excluye de nuevas comparaciones aun de fecha pasada. Repetición exacta idempotente. No reactiva al repetir registro original.
+- Sugerencia manual: posición = existencia principal + cantidades pendientes de OC abiertas/parciales compatibles. Si posición <= punto de pedido y menor a objetivo, sugerir ceil((objetivo-posicion)/factor/incremento)*incremento unidades de compra; si hay pendientes de versión/unidad/factor incompatible, requiere revisión y sugiere cero. Niveles en unidades de almacén; incremento en unidad de compra. Solo lectura, sin estimación de demanda, tránsito confirmado ni automatización. Comparar proveedores para esa cantidad a criterio humano.

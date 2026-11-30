@@ -67,4 +67,17 @@ public sealed class PurchasingInventoryTests
         var movement = StockMovement.Create(Guid.NewGuid(), Guid.NewGuid(), InventoryMovementKind.PurchaseReceipt, 1m, 10m, Guid.NewGuid(), null, Guid.NewGuid(), DateTimeOffset.UtcNow);
         Assert.AreEqual(1m, movement.QuantityDelta);
     }
+
+    /// <summary>Checks exact threshold, purchase increment rounding, no reorder above threshold and invalid inputs.</summary>
+    [TestMethod]
+    public void ReplenishmentHonorsThresholdAndPurchaseIncrement()
+    {
+        Assert.AreEqual(3m, Replenishment.Suggest(24m, 30m, 50m, 12m, 1m));
+        Assert.AreEqual(2m, Replenishment.Suggest(30m, 30m, 50m, 12m, 1m));
+        Assert.AreEqual(0m, Replenishment.Suggest(31m, 30m, 50m, 12m, 1m));
+        Assert.AreEqual(2.5m, Replenishment.Suggest(8m, 10m, 13m, 2m, .25m));
+        Assert.AreEqual(0m, Replenishment.Suggest(10m, 10m, 10m, 1m, 1m));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => Replenishment.Suggest(1m, 20m, 10m, 1m, 1m));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => Replenishment.Suggest(1m, 10m, 20m, 0m, 1m));
+    }
 }
