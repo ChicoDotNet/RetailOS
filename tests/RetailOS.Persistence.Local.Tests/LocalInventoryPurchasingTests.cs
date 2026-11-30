@@ -194,4 +194,29 @@ public sealed class LocalInventoryPurchasingTests
         var persisted = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(reopened));
         Assert.AreEqual("Duplicada", (await persisted.ListOrdersAsync(owner)).Value!.Single(x => x.Id == id).CancellationReason);
     }
+
+    /// <summary>Reports received amounts from frozen purchase units and prices without creating liabilities or duplicate inventory.</summary>
+    [TestMethod]
+    public async Task ReceiptHistoryReportsFrozenNetCostsAndScope()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id, 3m, 241m))).Value!;
+        var line = order.Lines.Single();
+        var receiptId = Guid.NewGuid();
+        var command = new ReceiptCommand(receiptId, order.Id, [new(line.Id, 1.5m)], default);
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner, command)).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.ReceiveAsync(owner, command)).Status);
+        var rows = (await service.ListReceiptsAsync(owner, order.Id)).Value!;
+        Assert.AreEqual(1, rows.Count);
+        Assert.AreEqual(receiptId, rows[0].Id);
+        Assert.AreEqual(361.50m, rows[0].NetTotal);
+        Assert.AreEqual(18m, rows[0].Lines.Single().StockQuantity);
+        Assert.AreEqual(241m, rows[0].Lines.Single().UnitCostPerPurchaseUnit);
+        Assert.AreEqual(InventoryStatus.NotFound, (await service.ListReceiptsAsync(owner, Guid.NewGuid())).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await service.ListReceiptsAsync(cashier.Token, order.Id)).Status);
+        Assert.AreEqual(18m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+    }
 }
