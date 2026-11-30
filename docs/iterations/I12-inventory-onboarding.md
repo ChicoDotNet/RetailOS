@@ -28,3 +28,6 @@ Mayoreo/umbral y descuentos en alta asistida; importación inicial masiva con tr
 
 ## SCRUMban
 Estado: candidato feature; avance demostrable: alta atómica validada en CI del commit bcbd433, ampliación de catálogo y gate XML en código. Próximo resultado: mayoreo, asociación maestro y apertura masiva. Bloqueos: CI final y QA físico; no SDK local en sesión; fuentes GTIN y empaque comercial pendientes.
+
+## Cierre posterior
+PR #30 integrado a dev por squash 5d3d458. CI final del candidato: 46357432720 y 46357411757 success; CI del integrado 46361672788 success. La corrección XML 46357229842 success. Continuar en I12-pricing-and-master.md. QA físico todavía pendiente.
