@@ -661,4 +661,50 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(InventoryStatus.InsufficientStock, (await returns.RecordAsync(owner, command with { Id = Guid.NewGuid(), Quantity = .5m })).Status);
         Assert.AreEqual(1, (await returns.ListAsync(owner, receipt)).Value!.Count);
     }
+
+    /// <summary>Applies an explicitly confirmed supplier credit only once, without modifying the original invoice, payments or inventory.</summary>
+    [TestMethod]
+    public async Task SupplierCreditRequiresOriginalReturnAndCapsOutstandingBalance()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        var receipt = Guid.NewGuid();
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(receipt, order.Id, [new(order.Lines[0].Id, 1m)], default))).Status);
+        var accounting = new SupplierPayableService(identity, new LocalSupplierPayables(store));
+        var returns = new SupplierReturnService(identity, new LocalSupplierReturns(store));
+        var today = new DateOnly(2026, 11, 30);
+        var bill = new SupplierPayableDraft(Guid.NewGuid(), receipt, "INV-01", today, today.AddDays(30), 240m);
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.RecordAsync(owner, bill)).Status);
+        var command = new SupplierReturnDraft(Guid.NewGuid(), receipt, order.Lines[0].Id, .5m, "Dañada");
+        var credit = new SupplierCreditDraft(Guid.NewGuid(), bill.Id, command.Id, "NC-01", today, 120m);
+        Assert.AreEqual(InventoryStatus.NotFound, (await accounting.CreditAsync(owner, credit)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await returns.RecordAsync(owner, command)).Status);
+        Assert.AreEqual(240m, (await accounting.ListAsync(owner)).Value!.Single().Balance);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.CreditAsync(owner, credit with { Amount = 119m })).Status);
+        var paid = new SupplierPaymentDraft(Guid.NewGuid(), bill.Id, 100m, today, "Transferencia", "P-01");
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.PayAsync(owner, paid)).Status);
+        var credited = await accounting.CreditAsync(owner, credit);
+        Assert.AreEqual(InventoryStatus.Success, credited.Status);
+        Assert.AreEqual(240m, credited.Value!.NetAmount);
+        Assert.AreEqual(100m, credited.Value.Paid);
+        Assert.AreEqual(120m, credited.Value.Credited);
+        Assert.AreEqual(20m, credited.Value.Balance);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await accounting.CreditAsync(owner, credit)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.CreditAsync(owner, credit with { Id = Guid.NewGuid(), Reference = "NC-02" })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.PayAsync(owner, paid with { Id = Guid.NewGuid(), Amount = 21m, Reference = "P-02" })).Status);
+        var second = command with { Id = Guid.NewGuid(), Quantity = .5m };
+        Assert.AreEqual(InventoryStatus.Success, (await returns.RecordAsync(owner, second)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.CreditAsync(owner, credit with { Id = Guid.NewGuid(), ReturnId = second.Id, Reference = "NC-03" })).Status);
+        Assert.AreEqual(20m, (await accounting.ListAsync(owner)).Value!.Single().Balance);
+        Assert.AreEqual(0m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(3, (await store.GetPendingAsync(scope)).Count);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await accounting.CreditAsync(cashier.Token, credit)).Status);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        Assert.AreEqual(120m, (await new SupplierPayableService(identity, new LocalSupplierPayables(reopened)).ListAsync(owner)).Value!.Single().Credited);
+    }
 }
