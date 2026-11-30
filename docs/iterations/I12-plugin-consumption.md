@@ -28,3 +28,6 @@ Variables deben corresponder a infraestructura autorizada real; no ejecutar firm
 - Fuente canónica ASBN TDD consultada en turno previo; en este se aplicó AGENTS/handoff, no revalidación completa de habilidades.
 ## Balance y SCRUMban
 Inicio 4/7 P5 validados; cierre 5/7 criterios con código y CI observado, dos restantes parcialmente implementados (P5f/g), no declararlos completos. 11/48 principales al inicio y cierre, delta 0; +1 subcriterio validado y dos avances parciales. Siguiente: revisar CI final, terminar P5f/g, QA piloto, P6b catálogo/GTIN y I13 MultiCaja. Bloqueos: certificado/hosting/clave de producción, rotación y recuperación, QA físico. Sin main ni despliegue real.
+
+## Evidencia de cierre
+PR [#33](https://github.com/ChicoDotNet/RetailOS/pull/33), candidato a dev. Transporte HTTPS bf9f5ad: CI 46364713789 success (compilación/regresión; descarga real no probada). CI de pruebas de transporte/staging d94fdaf, candidato firma 1be3212, normalización 6430c86 y último HEAD pendientes al consultar; verificar checks reales. P5f/g siguen parciales. No promover a main ni publicar.

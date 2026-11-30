@@ -43,3 +43,6 @@ pwsh -File scripts/run-hybrid.ps1
 Ejecutar comandos solo si la rama sigue activa; si ya se integró, partir de dev actualizado según política Git. Proteger datos locales, no subir SQLite reales ni credenciales. No forzar ramas compartidas.
 
 
+
+## Evidencia de cierre
+PR [#33](https://github.com/ChicoDotNet/RetailOS/pull/33), candidato a dev. Transporte HTTPS bf9f5ad: CI 46364713789 success (compilación/regresión; descarga real no probada). CI de pruebas de transporte/staging d94fdaf, candidato firma 1be3212, normalización 6430c86 y último HEAD pendientes al consultar; verificar checks reales. P5f/g siguen parciales. No promover a main ni publicar.
