@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RetailOS.Persistence.Local.Catalog;
 using RetailOS.Persistence.Local.Inventory;
+using RetailOS.Persistence.Local.Sales;
 
 namespace RetailOS.Persistence.Local;
 
@@ -24,6 +25,9 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
     internal DbSet<StockLedgerRow> StockLedger => Set<StockLedgerRow>();
     internal DbSet<PurchaseReceiptRow> PurchaseReceipts => Set<PurchaseReceiptRow>();
     internal DbSet<PurchaseReceiptLineRow> PurchaseReceiptLines => Set<PurchaseReceiptLineRow>();
+
+    internal DbSet<CashShiftRow> CashShifts => Set<CashShiftRow>();
+    internal DbSet<DrawerMovementRow> DrawerMovements => Set<DrawerMovementRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureModel(modelBuilder);
 
@@ -62,6 +66,7 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
         CatalogModel.Configure(modelBuilder);
         Pricing.PriceModel.Configure(modelBuilder);
         InventoryModel.Configure(modelBuilder);
+        CashShiftModel.Configure(modelBuilder);
     }
 }
 
