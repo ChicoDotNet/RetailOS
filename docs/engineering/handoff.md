@@ -44,3 +44,6 @@ pwsh -File scripts/run-hybrid.ps1
 ```
 Ejecutar comandos solo si la rama sigue activa; si ya se integró, partir de dev actualizado según política Git. Proteger datos locales, no subir SQLite reales ni credenciales. No forzar ramas compartidas.
 
+
+## Evidencia CI de cierre de turno
+Codec P5a (97cc7c8): success en 46363068372 y 46363062066. Caché P5b (67f79fc): success en 46363137654 y 46363128974. P5a/b validados por CI; P5c/d pendientes del gate nuevo, 46363373726 y 46363600047 en curso al consultar. 4/7 criterios P5 implementados, 2/7 con CI observado, 3/7 aún sin implementar; no equiparar CI a aceptación final. PR #32 abierto, no main.

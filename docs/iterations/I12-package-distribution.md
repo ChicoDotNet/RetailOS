@@ -50,3 +50,6 @@ Próximo corte: dotnet-mage manifiesto de aplicación con entry point inequívoc
 
 ## SCRUMban
 Estado: I12 abierta, PR #32 con P4/P5. Avance: regresión P4 corregida y CI verde; cuatro criterios P5 implementados, pendientes de confirmar CI. Siguiente: P5e–g. Bloqueos: clave de producción, firma, hosting y QA Windows; no publicar a main.
+
+## Evidencia CI de cierre de turno
+Codec P5a (97cc7c8): success en 46363068372 y 46363062066. Caché P5b (67f79fc): success en 46363137654 y 46363128974. P5a/b validados por CI; P5c/d pendientes del gate nuevo, 46363373726 y 46363600047 en curso al consultar. 4/7 criterios P5 implementados, 2/7 con CI observado, 3/7 aún sin implementar; no equiparar CI a aceptación final. PR #32 abierto, no main.
