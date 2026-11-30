@@ -40,6 +40,7 @@ No registrar, copiar a tickets ni enviar estos valores a soporte.
 - `GET /health`: sin identidad comercial.
 - `POST /api/v1/pair/redeem`: pairing, rate limited.
 - `POST /api/v1/session/login`: terminal + usuario, rate limited.
+- `POST /api/v1/session/logout`: revoca la sesión de usuario actual en el servidor.
 - `GET /api/v1/catalog/search`
 - `GET /api/v1/prices/lists`
 - `GET /api/v1/prices/quote`

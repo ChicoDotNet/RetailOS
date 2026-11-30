@@ -54,7 +54,7 @@ public sealed class BranchServiceClient : IDisposable
     public void UseTerminal(TerminalCredential credential)
     {
         ArgumentNullException.ThrowIfNull(credential);
-        if (credential.TerminalId == Guid.Empty || credential.RegisterId == Guid.Empty || credential.Secret.Length != 64)
+        if (credential.TerminalId == Guid.Empty || credential.RegisterId == Guid.Empty || credential.Secret.Length != 64 || credential.Secret.Any(ch => !Uri.IsHexDigit(ch)))
             throw new ArgumentException("Invalid terminal credential.", nameof(credential));
         terminal = credential;
         userToken = null;
@@ -90,8 +90,21 @@ public sealed class BranchServiceClient : IDisposable
         }
     }
 
-    /// <summary>Clears only the in-memory user session; the terminal remains paired.</summary>
-    public void LogoutUser() => userToken = null;
+    /// <summary>Revokes the current user session on the branch server and clears the in-memory token; the terminal remains paired.</summary>
+    public async Task LogoutAsync(CancellationToken ct = default)
+    {
+        if (userToken is null) return;
+        try
+        {
+            using var request = Request(HttpMethod.Post, "api/v1/session/logout");
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            await EnsureSuccessAsync(response, ct);
+        }
+        finally { userToken = null; }
+    }
+
+    /// <summary>Clears the in-memory user token when the server is unreachable; use LogoutAsync when a server round-trip is possible.</summary>
+    public void ClearUserSession() => userToken = null;
 
     /// <summary>Searches active catalog products through the authenticated branch server.</summary>
     public Task<IReadOnlyList<ProductEntry>> SearchAsync(string query, CancellationToken ct = default) =>

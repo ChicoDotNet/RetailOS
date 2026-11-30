@@ -24,7 +24,7 @@ public sealed class WindowsBranchCredentialStore
     {
         ArgumentNullException.ThrowIfNull(value);
         _ = BranchServiceClient.ValidateEndpoint(value.Endpoint);
-        if (value.Credential.TerminalId == Guid.Empty || value.Credential.RegisterId == Guid.Empty || value.Credential.Secret.Length != 64)
+        if (value.Credential.TerminalId == Guid.Empty || value.Credential.RegisterId == Guid.Empty || value.Credential.Secret.Length != 64 || value.Credential.Secret.Any(ch => !Uri.IsHexDigit(ch)))
             throw new ArgumentException("Invalid branch terminal credential.", nameof(value));
         var clear = JsonSerializer.SerializeToUtf8Bytes(value);
         var encrypted = ProtectedData.Protect(clear, Entropy, DataProtectionScope.CurrentUser);
@@ -57,7 +57,7 @@ public sealed class WindowsBranchCredentialStore
             {
                 var value = JsonSerializer.Deserialize<BranchStoredCredential>(clear) ?? throw new InvalidDataException("Credential payload is empty.");
                 _ = BranchServiceClient.ValidateEndpoint(value.Endpoint);
-                if (value.Credential.TerminalId == Guid.Empty || value.Credential.RegisterId == Guid.Empty || value.Credential.Secret.Length != 64)
+                if (value.Credential.TerminalId == Guid.Empty || value.Credential.RegisterId == Guid.Empty || value.Credential.Secret.Length != 64 || value.Credential.Secret.Any(ch => !Uri.IsHexDigit(ch)))
                     throw new InvalidDataException("Credential payload is invalid.");
                 return value;
             }

@@ -73,6 +73,14 @@ app.MapPost("/api/v1/session/login", async (HttpRequest request, LoginRequest bo
         : Results.Unauthorized();
 });
 
+app.MapPost("/api/v1/session/logout", async (HttpRequest request, BranchAccessService access, ILocalIdentity identity, CancellationToken ct) =>
+{
+    var auth = await Authorized(request, access, LocalPermission.ReadCatalog, ct);
+    if (auth is null) return Results.Unauthorized();
+    identity.Logout(auth.Token);
+    return Results.NoContent();
+});
+
 app.MapGet("/api/v1/catalog/search", async (HttpRequest request, string? q, CatalogService catalog, BranchAccessService access, CancellationToken ct) =>
 {
     var auth = await Authorized(request, access, LocalPermission.ReadCatalog, ct);
