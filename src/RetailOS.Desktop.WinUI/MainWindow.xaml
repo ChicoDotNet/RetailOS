@@ -201,6 +201,18 @@
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
+         <TextBlock Text="Devolución a proveedor" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBlock Text="Selecciona primero una orden. La devolución solo permite productos realmente recibidos y descuenta existencias de la sucursal." TextWrapping="Wrap"/>
+         <ComboBox x:Name="SupplierReturnReceiptInput" Header="Recepción" DisplayMemberPath="Label" HorizontalAlignment="Stretch" SelectionChanged="SupplierReturnReceipt_SelectionChanged"/>
+         <ComboBox x:Name="SupplierReturnProductInput" Header="Producto recibido" DisplayMemberPath="Label" HorizontalAlignment="Stretch"/>
+         <TextBox x:Name="SupplierReturnQtyInput" Header="Cantidad a devolver en unidad de almacén" InputScope="Number"/>
+         <TextBox x:Name="SupplierReturnReasonInput" Header="Motivo" MaxLength="250"/>
+         <Button Content="Registrar devolución a proveedor" Click="SupplierReturn_Click"/>
+         <ListView x:Name="SupplierReturnHistoryList" MaxHeight="150" DisplayMemberPath="Label"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
          <TextBlock Text="Cuentas por pagar" Style="{StaticResource SubtitleTextBlockStyle}"/>
          <ComboBox x:Name="PayableSupplierInput" Header="Proveedor" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
          <TextBox x:Name="PayableReferenceInput" Header="Referencia de factura" MaxLength="100"/>
