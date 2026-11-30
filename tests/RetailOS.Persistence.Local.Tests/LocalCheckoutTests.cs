@@ -142,4 +142,69 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
         Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
     }
+    [TestMethod]
+    public async Task FullReturnCompensatesOriginalWithoutChangingItAndReplaysExactlyOnce()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        var shiftId = Guid.NewGuid();
+        await shifts.OpenAsync(s.Token, shiftId, 500);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var sale = (await checkout.CommitAsync(s.Token, new(cart.Id, cart.ListId, cart.Lines, 200))).Receipt!;
+        var refunds = new RefundService(identity, new LocalRefunds(store));
+        var command = new RefundCommand(Guid.NewGuid(), sale.SaleId, "Devolución de prueba", true);
+        var returned = await refunds.CommitAsync(s.Token, command);
+        Assert.AreEqual(RefundStatus.Success, returned.Status);
+        Assert.AreEqual(135m, returned.Receipt!.Total);
+        Assert.AreEqual(2m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(135m, (await shifts.CurrentAsync(s.Token)).Value!.CashRefunds);
+        Assert.AreEqual(3, (await store.GetPendingAsync(s.Installation.Scope)).Count);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        refunds = new RefundService(identity, new LocalRefunds(reopened));
+        Assert.AreEqual(RefundStatus.AlreadyRecorded, (await refunds.CommitAsync(s.Token, command)).Status);
+        Assert.AreEqual(RefundStatus.Conflict, (await refunds.CommitAsync(s.Token, command with { Reason = "Otro" })).Status);
+        Assert.AreEqual(RefundStatus.Conflict, (await refunds.CommitAsync(s.Token, command with { RefundId = Guid.NewGuid() })).Status);
+        Assert.AreEqual(2m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(135m, (await checkout.PendingAsync(s.Token)).Single().Total);
+        Assert.AreEqual(sale.SaleId, (await checkout.PendingAsync(s.Token)).Single().SaleId);
+    }
+
+    [TestMethod]
+    public async Task RefundRequiresPermissionAvailableCashAndOriginalOpenShift()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        var shiftId = Guid.NewGuid();
+        await shifts.OpenAsync(s.Token, shiftId, 0);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var sale = (await checkout.CommitAsync(s.Token, new(cart.Id, cart.ListId, cart.Lines, 200))).Receipt!;
+        var refunds = new RefundService(identity, new LocalRefunds(store));
+        var command = new RefundCommand(Guid.NewGuid(), sale.SaleId, "Prueba", false);
+        await identity.CreateUserAsync(s.Token, new("cashier", Password, LocalRole.Cashier));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!.Token;
+        Assert.AreEqual(RefundStatus.Denied, (await refunds.CommitAsync(cashier, command)).Status);
+        Assert.AreEqual(RefundStatus.Invalid, (await refunds.CommitAsync(s.Token, command with { Reason = "" })).Status);
+        await shifts.MoveAsync(s.Token, new(Guid.NewGuid(), shiftId, -100, "Retiro"));
+        Assert.AreEqual(RefundStatus.InsufficientCash, (await refunds.CommitAsync(s.Token, command)).Status);
+        Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        await shifts.CloseAsync(s.Token, shiftId, 35m);
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 500);
+        Assert.AreEqual(RefundStatus.NoOpenOriginalShift, (await refunds.CommitAsync(s.Token, command)).Status);
+    }
+
+    [TestMethod]
+    public async Task RefundWithoutRestockPreservesStockAndOriginalSale()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 500);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var sale = (await checkout.CommitAsync(s.Token, new(cart.Id, cart.ListId, cart.Lines, 200))).Receipt!;
+        var refunds = new RefundService(identity, new LocalRefunds(store));
+        var returned = await refunds.CommitAsync(s.Token, new(Guid.NewGuid(), sale.SaleId, "Producto no revendible", false));
+        Assert.AreEqual(RefundStatus.Success, returned.Status);
+        Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(2, (await store.GetPendingAsync(s.Installation.Scope)).Count);
+    }
 }
