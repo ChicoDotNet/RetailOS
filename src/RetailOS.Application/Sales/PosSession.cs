@@ -44,14 +44,14 @@ public sealed class PosSession
         await gate.WaitAsync(ct);
         try
         {
-            if (!await backend.IsAuthorizedAsync(ct)
+            if (!await backend.IsAuthorizedAsync(ct))
             { workspace = null; return Result(PosStatus.Denied); }
             if (pendingCheckout is not null && !readOnly) return Result(PosStatus.BusyCart);
             PosStatus status;
             try { status = await action(); }
             catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException or KeyNotFoundException)
             { status = PosStatus.Invalid; }
-            if (status == PosStatus.Denied || !await backend.IsAuthorizedAsync(ct)
+            if (status == PosStatus.Denied || !await backend.IsAuthorizedAsync(ct))
             { workspace = null; return Result(PosStatus.Denied); }
             return Result(status);
         }
