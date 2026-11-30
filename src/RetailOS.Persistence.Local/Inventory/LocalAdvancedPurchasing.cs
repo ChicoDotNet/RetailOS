@@ -44,6 +44,9 @@ public sealed class LocalAdvancedPurchasing(LocalStore store) : IAdvancedPurchas
                 other.UpdatedAtUtc = now;
                 AddHistory(db, other, actor.UserId, now);
             }
+            // Flush the demotion first so SQLite's partial unique index never observes two active preferred rows.
+            // The surrounding transaction still rolls the demotion back if the target write fails.
+            if (previous.Count > 0) await db.SaveChangesAsync(ct);
         }
 
         if (row is null)
