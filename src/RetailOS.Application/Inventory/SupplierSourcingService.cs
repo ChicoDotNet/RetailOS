@@ -1,0 +1,61 @@
+using RetailOS.Application.Catalog;
+using RetailOS.Application.Identity;
+using RetailOS.Contracts.Inventory;
+
+namespace RetailOS.Application.Inventory;
+
+/// <summary>Manually recorded supplier quotation, in the product's current purchase unit, net MXN before taxes and freight.</summary>
+public sealed record SupplierOfferDraft(Guid Id, Guid ProductId, int ProductVersion, Guid SupplierId, string Reference,
+    decimal UnitCost, decimal MinimumQuantity, DateOnly ValidFrom, DateOnly ValidUntil, int LeadDays);
+public sealed record SupplierOfferInfo(Guid Id, Guid ProductId, int ProductVersion, Guid SupplierId, string SupplierName,
+    string Reference, decimal UnitCost, decimal MinimumQuantity, DateOnly ValidFrom, DateOnly ValidUntil,
+    int LeadDays, string PurchaseUnit, decimal PurchaseFactorToStock)
+{
+    public decimal CostPerStockUnit => UnitCost / PurchaseFactorToStock;
+}
+public interface ISupplierSourcingRepository
+{
+    /// <summary>Records one immutable supplier offer for the authorized branch, with idempotent replay.</summary>
+    Task<InventoryResult<SupplierOfferInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierOfferDraft draft, CancellationToken ct);
+    /// <summary>Lists offers for a product, including historical and incompatible offers, in the authorized branch.</summary>
+    Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> ListAsync(BranchScope scope, Guid productId, CancellationToken ct);
+    /// <summary>Compares eligible current-version offers for the requested purchase quantity and date.</summary>
+    Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareAsync(BranchScope scope, Guid productId, decimal quantity, DateOnly date, CancellationToken ct);
+}
+public sealed class SupplierSourcingService(ILocalIdentity identity, ISupplierSourcingRepository repository)
+{
+    /// <summary>Records a supplier quote without creating an order, inventory or liability.</summary>
+    public async Task<InventoryResult<SupplierOfferInfo>> RecordAsync(string token, SupplierOfferDraft draft, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (draft is null || draft.Id == Guid.Empty || draft.ProductId == Guid.Empty || draft.SupplierId == Guid.Empty ||
+            draft.ProductVersion <= 0 || string.IsNullOrWhiteSpace(draft.Reference) || draft.Reference.Trim().Length > 100 ||
+            draft.Reference.Any(char.IsControl) || draft.UnitCost <= 0 || draft.MinimumQuantity <= 0 ||
+            draft.ValidFrom == default || draft.ValidUntil < draft.ValidFrom || draft.LeadDays is < 0 or > 365)
+            return new(InventoryStatus.Invalid, null);
+        try
+        {
+            _ = checked(draft.UnitCost * draft.MinimumQuantity);
+            return await repository.RecordAsync(new(s.Installation.Scope.TenantId, s.UserId), s.Installation.Scope,
+                draft with { Reference = draft.Reference.Trim().ToUpperInvariant() }, ct);
+        }
+        catch (OverflowException) { return new(InventoryStatus.Invalid, null); }
+    }
+    /// <summary>Lists historical quotations for an authorized product; no quote is automatically selected.</summary>
+    public async Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> ListAsync(string token, Guid productId, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (productId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        return await repository.ListAsync(s.Installation.Scope, productId, ct);
+    }
+    /// <summary>Returns one best eligible quote per supplier, ranked by net cost then lead time, for the current product version.</summary>
+    public async Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareAsync(string token, Guid productId, decimal quantity, DateOnly date, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (productId == Guid.Empty || quantity <= 0 || date == default) return new(InventoryStatus.Invalid, null);
+        return await repository.CompareAsync(s.Installation.Scope, productId, quantity, date, ct);
+    }
+}
