@@ -17,6 +17,7 @@ public sealed class LocalCatalogImportTests
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-import-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic import password";
     private const string Header = "sku,nombre,departamento,unidad,codigo,costo,precio\n";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
     private async Task<(LocalIdentityStore Identity, string Token, CatalogService Catalog, PriceBookService Prices, CatalogImportService Import, Guid List)> Setup(bool createList = true)
@@ -33,6 +34,7 @@ public sealed class LocalCatalogImportTests
         return (identity, token, catalog, prices, new CatalogImportService(identity, new LocalCatalogImport(store)), list);
     }
 
+    /// <summary>Verifies: Imports Products Departments And Fixed Prices Together.</summary>
     [TestMethod]
     public async Task ImportsProductsDepartmentsAndFixedPricesTogether()
     {
@@ -49,6 +51,7 @@ public sealed class LocalCatalogImportTests
         Assert.IsTrue(quote.RequiresApproval);
     }
 
+    /// <summary>Verifies: Existing Code Rolls Back Entire Batch And Cashier Cannot Import.</summary>
     [TestMethod]
     public async Task ExistingCodeRollsBackEntireBatchAndCashierCannotImport()
     {
@@ -64,6 +67,7 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(CatalogStatus.Denied, (await import.ImportNewAsync(cashier, list, Header + "X,X,Demo,pza,Y,10,20", .3m)).Status);
         Assert.AreEqual(CatalogStatus.Invalid, (await import.ImportNewAsync(token, list, Header + "X,X,Demo,pza,Y,-10,20", .3m)).Status);
     }
+    /// <summary>Verifies: Quick Product Creates Default List And Sale Ready Product Atomically.</summary>
     [TestMethod]
     public async Task QuickProductCreatesDefaultListAndSaleReadyProductAtomically()
     {
@@ -81,6 +85,7 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(1, (await prices.ListsAsync(token)).Value!.Count);
     }
 
+    /// <summary>Verifies: Generic Template Sku Does Not Create Fake Barcode Or Overwrite Existing Price.</summary>
     [TestMethod]
     public async Task GenericTemplateSkuDoesNotCreateFakeBarcodeOrOverwriteExistingPrice()
     {
@@ -94,6 +99,7 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(25m, (await prices.QuoteAsync(token, product.Product.Id, list.Id, 1m)).Value!.UnitPrice);
     }
 
+    /// <summary>Verifies: Quick Product Rejects Invalid And Unauthorized Requests Without Creating List.</summary>
     [TestMethod]
     public async Task QuickProductRejectsInvalidAndUnauthorizedRequestsWithoutCreatingList()
     {
@@ -108,6 +114,7 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(0, (await prices.ListsAsync(token)).Value!.Count);
         Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
     }
+    /// <summary>Verifies: Quick Opening Creates Product Price Balance And Ledger Only Once.</summary>
     [TestMethod]
     public async Task QuickOpeningCreatesProductPriceBalanceAndLedgerOnlyOnce()
     {
@@ -128,6 +135,7 @@ public sealed class LocalCatalogImportTests
         Assert.AreEqual(25m, (await prices.QuoteAsync(token, product.Product.Id, list.Id, 1m)).Value!.UnitPrice);
     }
 
+    /// <summary>Verifies: Invalid Opening Quantity Leaves No Product Or Price List.</summary>
     [TestMethod]
     public async Task InvalidOpeningQuantityLeavesNoProductOrPriceList()
     {

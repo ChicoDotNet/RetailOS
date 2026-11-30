@@ -7,6 +7,7 @@ namespace RetailOS.Domain.Tests;
 [TestClass]
 public sealed class PurchasingInventoryTests
 {
+    /// <summary>Verifies: Purchase Order Accepts Partial Receipts And Closes Only When Fully Received.</summary>
     [TestMethod]
     public void PurchaseOrderAcceptsPartialReceiptsAndClosesOnlyWhenFullyReceived()
     {
@@ -26,6 +27,7 @@ public sealed class PurchasingInventoryTests
         Assert.AreEqual(0m, complete.Lines[0].RemainingQuantity);
     }
 
+    /// <summary>Verifies: Purchase Order Rejects Invalid Lines And Over Receipt.</summary>
     [TestMethod]
     public void PurchaseOrderRejectsInvalidLinesAndOverReceipt()
     {
@@ -41,6 +43,7 @@ public sealed class PurchasingInventoryTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => new PurchaseOrderLine(Guid.NewGuid(), Guid.NewGuid(), 1, "kg", 1, 0, 0, 1));
     }
 
+    /// <summary>Verifies: Stock Movements Use Signed Quantities And Prevent Negative Balances.</summary>
     [TestMethod]
     public void StockMovementsUseSignedQuantitiesAndPreventNegativeBalances()
     {
@@ -56,6 +59,7 @@ public sealed class PurchasingInventoryTests
         Assert.ThrowsException<ArgumentException>(() => StockMovement.Create(Guid.NewGuid(), Guid.NewGuid(), InventoryMovementKind.AdjustmentOut, 1m, null, null, "", Guid.NewGuid(), DateTimeOffset.UtcNow));
     }
 
+    /// <summary>Verifies: Purchase Receipt Movement Must Have Reference And Positive Quantity.</summary>
     [TestMethod]
     public void PurchaseReceiptMovementMustHaveReferenceAndPositiveQuantity()
     {

@@ -17,6 +17,7 @@ public sealed class LocalPriceBookTests
     private const string Password = "synthetic owner password";
     private static readonly DateTimeOffset Now = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
     private sealed class FixedClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
     private async Task<(LocalIdentityStore Identity, CatalogService Catalog, PriceBookService Prices, string Token, ProductEntry Product, Guid List)> Setup()
@@ -39,6 +40,7 @@ public sealed class LocalPriceBookTests
 
     private static PriceDraft Draft(ProductEntry p, Guid list) => new(p.Product.Id, p.Version, list, false, 180m, PriceMethod.Fixed, .26m, .01m, .25m, 1m, Now.AddDays(-1));
 
+    /// <summary>Verifies: Price Persists And Versioned Branch Tier Wins.</summary>
     [TestMethod]
     public async Task PricePersistsAndVersionedBranchTierWins()
     {
@@ -61,6 +63,7 @@ public sealed class LocalPriceBookTests
         Assert.AreEqual(PriceBookStatus.Duplicate, (await next.CreateListAsync(token, " menudeo ")).Status);
     }
 
+    /// <summary>Verifies: Cashier Can Quote But Cannot Write And Stale Product Fails Closed.</summary>
     [TestMethod]
     public async Task CashierCanQuoteButCannotWriteAndStaleProductFailsClosed()
     {
@@ -81,6 +84,7 @@ public sealed class LocalPriceBookTests
         Assert.AreEqual(PriceBookStatus.StaleProduct, (await prices.AddRuleAsync(token, draft)).Status);
     }
 
+    /// <summary>Verifies: Rejects Invalid Missing And Future Prices.</summary>
     [TestMethod]
     public async Task RejectsInvalidMissingAndFuturePrices()
     {

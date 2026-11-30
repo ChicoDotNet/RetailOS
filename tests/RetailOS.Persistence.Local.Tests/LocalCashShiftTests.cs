@@ -11,6 +11,7 @@ public sealed class LocalCashShiftTests
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-shift-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic shift owner passphrase";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     [TestMethod]
     public async Task ShiftSurvivesRestartAndPreventsDuplicateOpenAndNegativeDrawer()
@@ -48,6 +49,7 @@ public sealed class LocalCashShiftTests
         Assert.AreEqual(CashShiftStatus.Conflict, (await service.MoveAsync(token, new(Guid.NewGuid(), shiftId, 1, "Otro"))).Status);
     }
 
+    /// <summary>Verifies: Session And Actor Are Required For Drawer Operations.</summary>
     [TestMethod]
     public async Task SessionAndActorAreRequiredForDrawerOperations()
     {

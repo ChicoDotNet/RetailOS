@@ -15,8 +15,10 @@ public sealed class LocalIdentityStoreTests
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+        /// <summary>Returns the configured test clock time.</summary>
         public override DateTimeOffset GetUtcNow() => Now;
     }
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup]
     public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     private async Task<LocalIdentityStore> Create(bool provision = true)
@@ -27,6 +29,7 @@ public sealed class LocalIdentityStoreTests
         return store;
     }
 
+    /// <summary>Verifies: Provision Once Persists Scope And Hash Across Restart.</summary>
     [TestMethod]
     public async Task ProvisionOncePersistsScopeAndHashAcrossRestart()
     {
@@ -56,6 +59,7 @@ public sealed class LocalIdentityStoreTests
         Assert.IsFalse(hash.Contains(Password, StringComparison.Ordinal));
     }
 
+    /// <summary>Verifies: Lockout Persists And Expires.</summary>
     [TestMethod]
     public async Task LockoutPersistsAndExpires()
     {
@@ -69,6 +73,7 @@ public sealed class LocalIdentityStoreTests
         Assert.AreEqual(LoginStatus.Rejected, (await reopened.LoginAsync("missing", Password)).Status);
     }
 
+    /// <summary>Verifies: Session Expires And Logout Revokes Token.</summary>
     [TestMethod]
     public async Task SessionExpiresAndLogoutRevokesToken()
     {
@@ -83,6 +88,7 @@ public sealed class LocalIdentityStoreTests
         Assert.IsNull(await store.AuthorizeAsync(second.Token, LocalPermission.ManageIdentity));
     }
 
+    /// <summary>Verifies: Owner Creates Cashier And Disabling Revokes Existing Session.</summary>
     [TestMethod]
     public async Task OwnerCreatesCashierAndDisablingRevokesExistingSession()
     {
@@ -102,6 +108,7 @@ public sealed class LocalIdentityStoreTests
         Assert.AreEqual(LoginStatus.Rejected, (await store.LoginAsync("cashier", Password)).Status);
     }
 
+    /// <summary>Verifies: Invalid Provision Does Not Create Installation.</summary>
     [TestMethod]
     public async Task InvalidProvisionDoesNotCreateInstallation()
     {

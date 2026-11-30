@@ -10,6 +10,7 @@ public sealed class SaleCartTests
     private CartQuote Quote(decimal quantity = 1m, decimal price = 25m, bool approval = false) =>
         new(Guid.NewGuid(), 1, list, Guid.NewGuid(), 1, "0001", "Bistec", "kg", quantity, price, approval);
 
+    /// <summary>Verifies: Decimal Weighted Totals And Line Rounding Are Deterministic.</summary>
     [TestMethod]
     public void DecimalWeightedTotalsAndLineRoundingAreDeterministic()
     {
@@ -22,6 +23,7 @@ public sealed class SaleCartTests
         Assert.AreEqual(2, cart.Lines.Count);
     }
 
+    /// <summary>Verifies: Requote Replaces Quantity And Price Snapshot And Clears Discount.</summary>
     [TestMethod]
     public void RequoteReplacesQuantityAndPriceSnapshotAndClearsDiscount()
     {
@@ -38,6 +40,7 @@ public sealed class SaleCartTests
         Assert.AreEqual(2, revised.Quote.RuleVersion);
     }
 
+    /// <summary>Verifies: Discounts And Low Margin Never Grant Approval.</summary>
     [TestMethod]
     public void DiscountsAndLowMarginNeverGrantApproval()
     {
@@ -56,6 +59,7 @@ public sealed class SaleCartTests
         Assert.IsFalse(cart.Remove(low.Id));
     }
 
+    /// <summary>Verifies: Invalid Quote And Discount Cannot Mutate Cart.</summary>
     [TestMethod]
     public void InvalidQuoteAndDiscountCannotMutateCart()
     {
@@ -73,6 +77,7 @@ public sealed class SaleCartTests
         Assert.AreEqual(25m, cart.Total);
     }
 
+    /// <summary>Verifies: Hold And Resume Preserve Independent Tickets And Do Not Discard Current.</summary>
     [TestMethod]
     public void HoldAndResumePreserveIndependentTicketsAndDoNotDiscardCurrent()
     {
@@ -93,6 +98,7 @@ public sealed class SaleCartTests
         Assert.AreEqual(40m, workspace.Current.Total);
     }
 
+    /// <summary>Verifies: Empty Cart Cannot Be Held And Unknown Cart Cannot Be Resumed.</summary>
     [TestMethod]
     public void EmptyCartCannotBeHeldAndUnknownCartCannotBeResumed()
     {

@@ -19,6 +19,7 @@ public sealed class LocalCheckoutTests
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-checkout-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic checkout owner passphrase";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
     private async Task<(LocalIdentityStore Identity, LocalStore Store, AuthenticatedSession Session, InventoryPurchasingService Inventory,
@@ -46,6 +47,7 @@ public sealed class LocalCheckoutTests
         return (identity, store, session, inventory, shifts, product, cart);
     }
 
+    /// <summary>Verifies: Checkout Persists Cash Stock Receipt And Replays Without Duplication.</summary>
     [TestMethod]
     public async Task CheckoutPersistsCashStockReceiptAndReplaysWithoutDuplication()
     {
@@ -72,6 +74,7 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
     }
 
+    /// <summary>Verifies: Checkout Rejects Insufficient Cash Stock And Tampered Price Without Effects.</summary>
     [TestMethod]
     public async Task CheckoutRejectsInsufficientCashStockAndTamperedPriceWithoutEffects()
     {
@@ -93,6 +96,7 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1, (await store.GetPendingAsync(s.Installation.Scope)).Count);
         Assert.AreEqual(0, (await checkout.PendingAsync(s.Token)).Count);
     }
+    /// <summary>Verifies: Failure On Later Line Rolls Back Earlier Stock And Events.</summary>
     [TestMethod]
     public async Task FailureOnLaterLineRollsBackEarlierStockAndEvents()
     {
@@ -116,6 +120,7 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(0, (await checkout.PendingAsync(s.Token)).Count);
     }
 
+    /// <summary>Verifies: Native Pos Completes Only Confirmed Cart And Preserves Held Cart.</summary>
     [TestMethod]
     public async Task NativePosCompletesOnlyConfirmedCartAndPreservesHeldCart()
     {
@@ -142,6 +147,7 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
         Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
     }
+    /// <summary>Verifies: Full Return Compensates Original Without Changing It And Replays Exactly Once.</summary>
     [TestMethod]
     public async Task FullReturnCompensatesOriginalWithoutChangingItAndReplaysExactlyOnce()
     {
@@ -171,6 +177,7 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(sale.SaleId, (await checkout.PendingAsync(s.Token)).Single().SaleId);
     }
 
+    /// <summary>Verifies: Refund Requires Permission Available Cash And Original Open Shift.</summary>
     [TestMethod]
     public async Task RefundRequiresPermissionAvailableCashAndOriginalOpenShift()
     {
@@ -193,6 +200,7 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(RefundStatus.NoOpenOriginalShift, (await refunds.CommitAsync(s.Token, command)).Status);
     }
 
+    /// <summary>Verifies: Refund Without Restock Preserves Stock And Original Sale.</summary>
     [TestMethod]
     public async Task RefundWithoutRestockPreservesStockAndOriginalSale()
     {
