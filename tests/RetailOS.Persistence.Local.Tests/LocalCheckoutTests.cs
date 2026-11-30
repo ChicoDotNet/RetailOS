@@ -238,4 +238,39 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
         Assert.AreEqual(1, (await checkout.PendingAsync(second.Token)).Count);
     }
+
+    /// <summary>Serializes simultaneous sales from two registers so shared branch stock never becomes negative or double-sold.</summary>
+    [TestMethod]
+    public async Task ConcurrentRegistersCannotOversellSharedStock()
+    {
+        var (identity, store, first, inv, shifts, product, cart) = await Setup();
+        Assert.IsNotNull(await identity.CreateRegisterAsync(first.Token, "CAJA-02", "Segunda"));
+        var second = (await identity.LoginAtRegisterAsync("owner", Password, "CAJA-02")).Session!;
+        await shifts.OpenAsync(first.Token, Guid.NewGuid(), 500);
+        await shifts.OpenAsync(second.Token, Guid.NewGuid(), 500);
+        var catalog = new CatalogService(identity, new LocalCatalogRepository(store));
+        var prices = new PriceBookService(identity, new LocalPriceBook(store));
+        var firstPos = new PosSession(identity, catalog, prices, first.Token);
+        var secondPos = new PosSession(identity, catalog, prices, second.Token);
+        await firstPos.OpenAsync(cart.ListId);
+        await secondPos.OpenAsync(cart.ListId);
+        var firstCart = (await firstPos.AddCodeAsync("123", 1.25m)).Cart!;
+        var secondCart = (await secondPos.AddCodeAsync("123", 1.25m)).Cart!;
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<CheckoutResult> Sell(string token, CartSnapshot snapshot)
+        {
+            await gate.Task;
+            return await checkout.CommitAsync(token, new(snapshot.Id, snapshot.ListId, snapshot.Lines, 500m));
+        }
+        var a = Sell(first.Token, firstCart);
+        var b = Sell(second.Token, secondCart);
+        gate.SetResult();
+        var results = await Task.WhenAll(a, b);
+        Assert.AreEqual(1, results.Count(x => x.Status == CheckoutStatus.Success));
+        Assert.AreEqual(1, results.Count(x => x.Status is CheckoutStatus.InsufficientStock or CheckoutStatus.Conflict));
+        Assert.AreEqual(.75m, (await inv.GetStockAsync(first.Token, product.Product.Id)).Value!.Quantity);
+        Assert.IsTrue((await inv.GetStockAsync(second.Token, product.Product.Id)).Value!.Quantity >= 0);
+        Assert.AreEqual(1, (await checkout.PendingAsync(first.Token)).Count + (await checkout.PendingAsync(second.Token)).Count);
+    }
 }
