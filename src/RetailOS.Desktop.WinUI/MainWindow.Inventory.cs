@@ -53,6 +53,7 @@ public sealed partial class MainWindow
             pendingAdjustmentAt = null;
             purchaseDraft.Clear(); pendingPurchaseOrder = null; pendingPurchaseReceipt = null;
             RenderPurchaseDraft();
+            ResetPayableWorkspace();
         }
         inventoryCanManage = session is not null &&
             LocalPermissions.Allows(session.Role, LocalPermission.ManagePurchasing) &&
@@ -84,6 +85,7 @@ public sealed partial class MainWindow
         var store = new LocalStore(path);
         await Task.Run(() => store.InitializeAsync());
         inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store));
+        supplierPayables = new SupplierPayableService(identity, new LocalSupplierPayables(store));
         return inventory;
     }
 
@@ -243,6 +245,9 @@ public sealed partial class MainWindow
         selectedPurchaseOrder = (PurchaseOrderList.SelectedItem as PurchaseOrderDisplay)?.Order;
         PurchaseReceiveLineInput.ItemsSource = null;
         PurchaseReceiveQtyInput.Text = "";
+        PurchaseReceiptList.ItemsSource = null;
+        PurchaseReceiptDetails.Text = "";
+        PayableReceiptSelection.Text = "Selecciona una recepción de la orden anterior.";
         if (selectedPurchaseOrder is null) { PurchaseOrderDetails.Text = ""; return; }
         var order = selectedPurchaseOrder;
         PurchaseOrderDetails.Text = string.Join("\n", order.Lines.Select(x =>
@@ -267,7 +272,7 @@ public sealed partial class MainWindow
     private async void PurchaseReceive_Click(object sender, RoutedEventArgs args)
     {
         if (!inventoryCanManage || inventoryBusy) return;
-        if (pendingPurchaseReceipt is not null) { await SendReceiptAsync(pendingPurchaseReceipt); return; }
+        if (pendingPurchaseReceipt is not null) { await RetryPendingReceiptAsync(); return; }
         if (selectedPurchaseOrder is not { } order || PurchaseReceiveLineInput.SelectedItem is not ReceiveLineDisplay row ||
             !TryInventoryNumber(PurchaseReceiveQtyInput.Text, out var quantity) || quantity <= 0 ||
             quantity > row.Line.OrderedQuantity - row.Line.ReceivedQuantity)
@@ -278,7 +283,7 @@ public sealed partial class MainWindow
     private async void PurchaseReceiveAll_Click(object sender, RoutedEventArgs args)
     {
         if (!inventoryCanManage || inventoryBusy) return;
-        if (pendingPurchaseReceipt is not null) { await SendReceiptAsync(pendingPurchaseReceipt); return; }
+        if (pendingPurchaseReceipt is not null) { await RetryPendingReceiptAsync(); return; }
         if (selectedPurchaseOrder is not { } order || order.Status is not (PurchaseOrderStatus.Open or PurchaseOrderStatus.PartiallyReceived)) return;
         var lines = order.Lines.Where(x => x.ReceivedQuantity < x.OrderedQuantity)
             .Select(x => new ReceiptLineDraft(x.Id, x.OrderedQuantity - x.ReceivedQuantity)).ToArray();
@@ -288,6 +293,16 @@ public sealed partial class MainWindow
             PrimaryButtonText = "Registrar recepción", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         await SendReceiptAsync(new(Guid.NewGuid(), order.Id, lines, DateTimeOffset.UtcNow));
+    }
+
+    private async Task RetryPendingReceiptAsync()
+    {
+        if (pendingPurchaseReceipt is not { } pending) return;
+        var dialog = new ContentDialog { XamlRoot = ShellRoot.XamlRoot, Title = "Recepción pendiente de confirmar",
+            Content = $"Se reintentará exclusivamente la recepción original {pending.ReceiptId:D} de la orden {pending.OrderId:D}, con sus cantidades originales.",
+            PrimaryButtonText = "Reintentar original", CloseButtonText = "Volver", DefaultButton = ContentDialogButton.Close };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && pendingPurchaseReceipt == pending)
+            await SendReceiptAsync(pending);
     }
 
     private Task SendReceiptAsync(ReceiptCommand command)

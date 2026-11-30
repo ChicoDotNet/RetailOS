@@ -187,6 +187,30 @@
          <Button Content="Recibir todas las partidas pendientes" Click="PurchaseReceiveAll_Click"/>
          <TextBox x:Name="PurchaseCancelReason" Header="Motivo de cancelación (solo orden sin recepciones)" MaxLength="250"/>
          <Button Content="Cancelar orden seleccionada" Click="PurchaseCancel_Click"/>
+         <Button Content="Consultar recepciones de esta orden" Click="PurchaseReceiptHistory_Click"/>
+         <ListView x:Name="PurchaseReceiptList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseReceiptSelection_Changed" AutomationProperties.Name="Recepciones registradas"/>
+         <TextBlock x:Name="PurchaseReceiptDetails" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Cuentas por pagar · entrenamiento" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBlock Text="Conciliación neta en MXN de una factura manual contra una recepción registrada. No valida CFDI ni ejecuta pagos. No incluye impuestos." TextWrapping="Wrap"/>
+         <TextBlock x:Name="PayableReceiptSelection" Text="Selecciona una recepción de la orden anterior." TextWrapping="Wrap"/>
+         <TextBox x:Name="PayableReference" Header="Referencia de factura / documento" MaxLength="100"/>
+         <TextBox x:Name="PayableIssueDate" Header="Fecha de emisión (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="PayableDueDate" Header="Fecha de vencimiento (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="PayableAmount" Header="Importe neto de la factura (MXN)" InputScope="Number"/>
+         <Button Content="Conciliar y registrar cuenta" Click="PayableCreate_Click"/>
+         <Button Content="Actualizar cuentas por pagar" Click="PayableRefresh_Click"/>
+         <TextBlock x:Name="PayableTotals" TextWrapping="Wrap"/>
+         <ListView x:Name="PayableList" MaxHeight="200" DisplayMemberPath="Label" SelectionChanged="PayableSelection_Changed" AutomationProperties.Name="Cuentas por pagar"/>
+         <TextBlock x:Name="PayableDetails" TextWrapping="Wrap"/>
+         <TextBox x:Name="PayablePaymentAmount" Header="Abono externo ya realizado (MXN)" InputScope="Number"/>
+         <TextBox x:Name="PayablePaymentDate" Header="Fecha del abono (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="PayablePaymentMethod" Header="Medio del abono (ej. Transferencia)" MaxLength="40"/>
+         <TextBox x:Name="PayablePaymentReference" Header="Referencia del abono" MaxLength="100"/>
+         <Button Content="Registrar abono externo" Click="PayablePayment_Click"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -208,7 +232,7 @@
          <ListView x:Name="StockLedgerList" MaxHeight="220" DisplayMemberPath="Label"/>
         </StackPanel>
        </Border>
-       <TextBlock Text="Primer almacén: Principal. No incluye cuentas por pagar, CFDI, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+       <TextBlock Text="Primer almacén: Principal. Cuentas por pagar netas de entrenamiento; no incluye CFDI, impuestos, múltiples almacenes, costeo PEPS/promedio ni caducidades." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       </StackPanel>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Spacing="12">
