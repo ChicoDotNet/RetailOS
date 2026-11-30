@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
             StartupDiagnostics.Write("MainWindow: accessibility API unavailable", ex);
             accessibility = null;
         }
-        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I09";
+        VersionText.Text = $"Versión {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} · I11";
         Navigation.SelectedItem = HomeItem;
         ShowPage();
         ApplyPalette();
@@ -61,6 +61,7 @@ public sealed partial class MainWindow : Window
         if (!initialized || args.SelectedItem is not NavigationViewItem item || !navigation.TryNavigate(item.Tag as string)) return;
         ShowPage();
         if (navigation.Current == ShellPage.Catalog) _ = RefreshCatalogSafeAsync();
+        if (navigation.Current == ShellPage.Inventory) _ = RefreshInventorySafeAsync();
         if (navigation.Current == ShellPage.Settings && identityLoaded && !identityBusy) _ = RefreshIdentitySafeAsync();
     }
 
@@ -104,15 +105,17 @@ public sealed partial class MainWindow : Window
         HomePage.Visibility = current == ShellPage.Home ? Visibility.Visible : Visibility.Collapsed;
         PricingPage.Visibility = current == ShellPage.Pricing ? Visibility.Visible : Visibility.Collapsed;
         CatalogPage.Visibility = current == ShellPage.Catalog ? Visibility.Visible : Visibility.Collapsed;
+        InventoryPage.Visibility = current == ShellPage.Inventory ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = current == ShellPage.Settings ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = current switch
         {
             ShellPage.Pricing => "Simulador de precios",
             ShellPage.Settings => "Configuración",
             ShellPage.Catalog => "Catálogo de productos",
+            ShellPage.Inventory => "Compras e inventario",
             _ => "Centro de operaciones"
         };
-        Subtitle.Text = current switch { ShellPage.Pricing => "Protege el margen comercial", ShellPage.Catalog => "Productos, departamentos y unidades", _ => "RetailOS · Fundamentos de producto" };
+        Subtitle.Text = current switch { ShellPage.Pricing => "Protege el margen comercial", ShellPage.Catalog => "Productos, departamentos y unidades", ShellPage.Inventory => "Proveedores, compras y existencias por sucursal", _ => "RetailOS · Fundamentos de producto" };
     }
 
     private void Calculate_Click(object sender, RoutedEventArgs args)
