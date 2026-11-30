@@ -39,3 +39,9 @@ pwsh -File scripts/test-branch-service.ps1
 pwsh -File scripts/run-hybrid.ps1
 ```
 Si la rama ya se fusionó, iniciar siguiente rama desde `dev` actualizado. No subir identity.db, store.db, DPAPI ni credenciales reales.
+
+## Evidencia adicional — PR #36
+- [PR #36](https://github.com/ChicoDotNet/RetailOS/pull/36), base dev 2d0e76a. Implementa reconciliación exacta más diario DPAPI de referencias de cobro.
+- Corte cd39864c CI 46372012447 success; UI, endpoint, runbook en 2ed3c91 CI 46372212250 / 46372234173 success. Los cortes posteriores con journal fallaron inicialmente en prueba LocalCheckoutTests.cs por usar `PendingEvent.MovementId` (propiedad inexistente); corregido a `EventId` en f34ad1c. No interpretar como resultado final hasta consultar los checks del SHA nuevo.
+- Los tests adicionales de persistencia de referencia cifrada, reintento diferido y write-ahead tienen XML. No hay cola offline de comandos; solo referencia de folio.
+- Comparativo de este turno: 11/48 principales al inicio y cierre (0 cierres); **+2 subincrementos I13f** (búsqueda exacta y journal DPAPI), CI de cierre del journal aún pendiente de observar. I13 no está aceptada: faltan LAN real, dos PC, HTTPS firmado, caída/reinicio y pruebas físicas. P5 5/7, I12 abierta.
