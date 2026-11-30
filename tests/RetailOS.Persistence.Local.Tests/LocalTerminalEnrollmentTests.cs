@@ -76,4 +76,26 @@ public sealed class LocalTerminalEnrollmentTests
         Assert.IsNull(await identity.RedeemTerminalPairingAsync(offer.Code));
         Assert.AreEqual(0, (await identity.ListTerminalsAsync(owner.Token)).Count);
     }
+
+    /// <summary>Ensures branch access binds user authorization to the terminal register and rejects cross-register reuse.</summary>
+    [TestMethod]
+    public async Task BranchAccessCannotReuseUserSessionFromDifferentTerminal()
+    {
+        var identity = new LocalIdentityStore(Path.Combine(folder, "identity.db"), clock);
+        await identity.InitializeAsync();
+        await identity.ProvisionAsync(new("Demo", "Sucursal", "owner", Password));
+        var owner = (await identity.LoginAsync("owner", Password)).Session!;
+        var second = await identity.CreateRegisterAsync(owner.Token, "CAJA-02", "Segunda");
+        Assert.IsNotNull(second);
+        var offer = await identity.CreateTerminalPairingAsync(owner.Token, "CAJA-02", "Terminal dos");
+        var credential = await identity.RedeemTerminalPairingAsync(offer!.Code);
+        Assert.IsNotNull(credential);
+        var access = new BranchAccessService(identity, identity, identity);
+        var login = await access.LoginAsync(credential.TerminalId, credential.Secret, "owner", Password);
+        Assert.AreEqual(LoginStatus.Success, login.Status);
+        Assert.AreEqual(second.Id, login.Session!.Installation.Scope.DeviceId);
+        Assert.IsNotNull(await access.AuthorizeAsync(credential.TerminalId, credential.Secret, login.Session.Token, LocalPermission.Checkout));
+        Assert.IsNull(await access.AuthorizeAsync(credential.TerminalId, credential.Secret, owner.Token, LocalPermission.Checkout));
+        Assert.AreEqual(LoginStatus.Rejected, (await access.LoginAsync(credential.TerminalId, "bad", "owner", Password)).Status);
+    }
 }
