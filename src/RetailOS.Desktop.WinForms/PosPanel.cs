@@ -1,4 +1,5 @@
 using System.Globalization;
+using RetailOS.Application.Branch;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
 using RetailOS.Application.Pricing;
@@ -9,6 +10,7 @@ using RetailOS.Persistence.Local.Catalog;
 using RetailOS.Persistence.Local.Identity;
 using RetailOS.Persistence.Local.Pricing;
 using RetailOS.Persistence.Local.Sales;
+using RetailOS.Desktop.WinForms.Branch;
 
 namespace RetailOS.Desktop.WinForms;
 
@@ -16,6 +18,7 @@ namespace RetailOS.Desktop.WinForms;
 internal sealed class PosPanel : UserControl
 {
     private readonly CultureInfo culture = CultureInfo.GetCultureInfo("es-MX");
+    private readonly ComboBox connectionMode = new() { Width = 115, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Modo de conexión" };
     private readonly TextBox registerCode = new() { Width = 105, Text = "CAJA-01", AccessibleName = "Código de caja", MaxLength = 64 };
     private readonly TextBox username = new() { Width = 130, AccessibleName = "Usuario", PlaceholderText = "Usuario", MaxLength = 64 };
     private readonly TextBox password = new() { Width = 180, AccessibleName = "Contraseña", PlaceholderText = "Contraseña", UseSystemPasswordChar = true, MaxLength = 128 };
@@ -47,6 +50,10 @@ internal sealed class PosPanel : UserControl
     private CashShiftService? shifts;
     private CheckoutService? checkout;
     private RefundService? refunds;
+    private IPosReadBackend? posBackend;
+    private IPosCheckoutBackend? checkoutBackend;
+    private ICashShiftClient? shiftClient;
+    private BranchServiceClient? branchClient;
     private bool canRefund;
     private string? token;
     private CartSnapshot? snapshot;
@@ -66,6 +73,8 @@ internal sealed class PosPanel : UserControl
     {
         Dock = DockStyle.Fill;
         Font = new Font("Segoe UI", 10);
+        connectionMode.Items.AddRange(["Local", "Sucursal"]);
+        connectionMode.SelectedIndex = 0;
         Padding = new Padding(12);
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -73,7 +82,8 @@ internal sealed class PosPanel : UserControl
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.Controls.Add(new Label { AutoSize = true, Font = new Font("Segoe UI", 19, FontStyle.Bold), Text = "Punto de venta · Entrenamiento" }, 0, 0);
-        root.Controls.Add(Flow(new Label { Text = "Caja", AutoSize = true }, registerCode, username, password, login, logout, sessionLabel), 0, 1);
+        root.Controls.Add(Flow(new Label { Text = "Modo", AutoSize = true }, connectionMode,
+            new Label { Text = "Caja", AutoSize = true }, registerCode, username, password, login, logout, sessionLabel), 0, 1);
         root.Controls.Add(workspace, 0, 2);
         root.Controls.Add(status, 0, 3);
 
@@ -103,13 +113,21 @@ internal sealed class PosPanel : UserControl
         workspace.Controls.Add(body);
         Controls.Add(root);
 
+        connectionMode.SelectedIndexChanged += (_, _) =>
+        {
+            if (token is not null) return;
+            registerCode.Enabled = connectionMode.SelectedIndex == 0;
+            status.Text = connectionMode.SelectedIndex == 0
+                ? "Modo local: usa las bases de datos de esta instalación."
+                : "Modo Sucursal: usa la terminal vinculada en la pestaña Sucursal · Conexión; no abre SQLite de la sucursal.";
+        };
         login.Click += async (_, _) => await LoginAsync();
-        logout.Click += (_, _) =>
+        logout.Click += async (_, _) =>
         {
             if (busy) return;
             if (HasWork && MessageBox.Show(this, "Se perderán los carritos de demostración en memoria. ¿Cerrar sesión?",
                 "RetailOS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            EndSession();
+            await LogoutAsync();
             status.Text = "Sesión cerrada.";
         };
         password.KeyDown += async (_, args) =>
@@ -137,10 +155,25 @@ internal sealed class PosPanel : UserControl
                 EndSession();
                 if (!IsDisposed) status.Text = "No se pudo verificar la sesión. Inicia sesión nuevamente.";
             }
-            finally { busy = false; if (!IsDisposed) login.Enabled = token is null; }
+            finally
+            {
+                busy = false;
+                if (!IsDisposed)
+                {
+                    login.Enabled = token is null;
+                    connectionMode.Enabled = token is null;
+                    registerCode.Enabled = token is null && connectionMode.SelectedIndex == 0;
+                }
+            }
         };
         heartbeat.Start();
-        Disposed += (_, _) => { heartbeat.Dispose(); identity?.Logout(token); };
+        Disposed += (_, _) =>
+        {
+            heartbeat.Dispose();
+            identity?.Logout(token);
+            branchClient?.ClearUserSession();
+            branchClient?.Dispose();
+        };
     }
 
     private static FlowLayoutPanel Flow(params Control[] controls)
@@ -176,7 +209,8 @@ internal sealed class PosPanel : UserControl
             {
                 UseWaitCursor = false;
                 login.Enabled = token is null;
-                registerCode.Enabled = token is null;
+                connectionMode.Enabled = token is null;
+                registerCode.Enabled = token is null && connectionMode.SelectedIndex == 0;
                 logout.Enabled = token is not null;
                 workspace.Enabled = token is not null;
             }
@@ -189,9 +223,16 @@ internal sealed class PosPanel : UserControl
         var user = username.Text;
         var code = registerCode.Text.Trim();
         var secret = password.Text;
+        var remote = connectionMode.SelectedIndex == 1;
         password.Clear();
         return RunAsync(async () =>
         {
+            if (remote)
+            {
+                await LoginRemoteAsync(user, secret);
+                return;
+            }
+
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetailOS", "Data");
             identity = await Task.Run(() => new LocalIdentityStore(Path.Combine(folder, "identity.db")));
             await Task.Run(() => identity.InitializeAsync());
@@ -208,12 +249,15 @@ internal sealed class PosPanel : UserControl
                 await Task.Run(() => store.InitializeAsync());
                 catalog = new CatalogService(identity, new LocalCatalogRepository(store));
                 prices = new PriceBookService(identity, new LocalPriceBook(store));
-                pos = new PosSession(identity, catalog, prices, session.Token);
                 shifts = new CashShiftService(identity, new LocalCashShifts(store));
                 checkout = new CheckoutService(identity, new LocalCheckout(store));
                 refunds = new RefundService(identity, new LocalRefunds(store));
+                posBackend = new LocalPosReadBackend(identity, catalog, prices, session.Token);
+                checkoutBackend = new LocalPosCheckoutBackend(checkout, session.Token);
+                shiftClient = new LocalCashShiftClient(shifts, session.Token);
+                pos = new PosSession(posBackend);
                 canRefund = LocalPermissions.Allows(session.Role, LocalPermission.ApproveReturn);
-                var available = await Task.Run(() => prices.ListsAsync(session.Token));
+                var available = await posBackend.ListsAsync();
                 if (available.Status != PriceBookStatus.Success)
                 {
                     identity.Logout(session.Token);
@@ -223,9 +267,9 @@ internal sealed class PosPanel : UserControl
                 }
                 token = session.Token;
                 lists.DataSource = available.Value?.ToArray();
-                sessionLabel.Text = $"{session.Username} · {session.Installation.Branch} · {code.ToUpperInvariant()}";
+                sessionLabel.Text = $"{session.Username} · {session.Installation.Branch} · {code.ToUpperInvariant()} · Local";
                 if (lists.SelectedItem is PriceListInfo list)
-                    Apply(await Task.Run(() => pos.OpenAsync(list.Id)), "Caja de entrenamiento lista.");
+                    Apply(await pos.OpenAsync(list.Id), "Caja local de entrenamiento lista.");
                 else status.Text = "Crea una lista de precios desde el catálogo WinUI.";
             }
             catch
@@ -237,21 +281,99 @@ internal sealed class PosPanel : UserControl
         });
     }
 
-    /// <summary>Revokes the local POS session and clears the current workspace.</summary>
+    private async Task LoginRemoteAsync(string user, string passwordValue)
+    {
+        var credentialPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RetailOS", "Terminal", "branch-credential.bin");
+        BranchStoredCredential? stored;
+        try { stored = new WindowsBranchCredentialStore(credentialPath).Load(); }
+        catch (InvalidDataException)
+        {
+            status.Text = "El vínculo de terminal está dañado o pertenece a otro usuario de Windows. Revócalo en el host y vuelve a vincular.";
+            return;
+        }
+        if (stored is null)
+        {
+            status.Text = "Vincula esta terminal primero en Sucursal · Conexión.";
+            return;
+        }
+
+        var client = BranchServiceClient.Create(stored.Endpoint);
+        client.UseTerminal(stored.Credential);
+        try
+        {
+            var session = await client.LoginAsync(user, passwordValue);
+            if (session is null)
+            {
+                client.Dispose();
+                status.Text = "Credenciales no válidas, terminal revocada o sesión no disponible.";
+                return;
+            }
+            var backend = new BranchPosBackend(client);
+            var available = await backend.ListsAsync();
+            if (available.Status != PriceBookStatus.Success)
+            {
+                await client.LogoutAsync();
+                client.Dispose();
+                status.Text = "No se pudieron consultar listas del servidor de sucursal.";
+                return;
+            }
+            branchClient = client;
+            posBackend = backend;
+            checkoutBackend = backend;
+            shiftClient = new RemoteCashShiftClient(client);
+            pos = new PosSession(backend);
+            token = session.Token;
+            canRefund = false;
+            lists.DataSource = available.Value?.ToArray();
+            registerCode.Text = stored.Credential.RegisterId.ToString("N")[..8].ToUpperInvariant();
+            sessionLabel.Text = $"{session.Username} · {session.Branch} · Caja {registerCode.Text} · Sucursal";
+            if (lists.SelectedItem is PriceListInfo list)
+                Apply(await pos.OpenAsync(list.Id), "Caja remota de entrenamiento lista.");
+            else status.Text = "No hay listas de precios disponibles en la sucursal.";
+        }
+        catch
+        {
+            client.ClearUserSession();
+            client.Dispose();
+            throw;
+        }
+    }
+
+    private async Task LogoutAsync()
+    {
+        if (branchClient is not null)
+        {
+            try { await branchClient.LogoutAsync(); }
+            catch (Exception ex) when (ex is HttpRequestException or UnauthorizedAccessException or TaskCanceledException)
+            {
+                System.Diagnostics.Trace.TraceWarning("RetailOS remote logout could not be confirmed: {0}", ex.GetType().Name);
+                branchClient.ClearUserSession();
+            }
+        }
+        EndSession();
+    }
+
+    /// <summary>Revokes local state and clears the current POS workspace; remote logout should be attempted with LogoutAsync first.</summary>
     public void EndSession()
     {
         identity?.Logout(token);
-        token = null; pos = null; shifts = null; checkout = null; refunds = null; canRefund = false; snapshot = null; prices = null; catalog = null;
+        branchClient?.ClearUserSession();
+        branchClient?.Dispose();
+        branchClient = null;
+        token = null; pos = null; posBackend = null; checkoutBackend = null; shiftClient = null;
+        shifts = null; checkout = null; refunds = null; canRefund = false; snapshot = null; prices = null; catalog = null;
         if (IsDisposed) return;
         lines.Rows.Clear(); matches.DataSource = null; lists.DataSource = null; held.DataSource = null;
         total.Text = "$0.00"; approval.Text = "Sin sesión"; sessionLabel.Text = "Sin sesión";
         search.Clear(); quantity.Text = "1"; discount.Text = "0"; password.Clear();
-        workspace.Enabled = false; login.Enabled = !busy; logout.Enabled = false; registerCode.Enabled = true;
+        workspace.Enabled = false; login.Enabled = !busy; logout.Enabled = false; connectionMode.Enabled = !busy;
+        registerCode.Enabled = !busy && connectionMode.SelectedIndex == 0;
     }
 
     private Task CheckoutAsync()
     {
-        if (busy || pos is null || checkout is null || snapshot is not { Lines.Count: > 0 } cart)
+        if (busy || pos is null || checkoutBackend is null || snapshot is not { Lines.Count: > 0 } cart)
         { status.Text = "Agrega productos antes de registrar una venta de prueba."; return Task.CompletedTask; }
         if (cart.RequiresApproval)
         { status.Text = "El carrito requiere autorización. Retira el descuento o corrige el precio antes del cobro."; return Task.CompletedTask; }
@@ -260,7 +382,7 @@ internal sealed class PosPanel : UserControl
         var cash = new TextBox { Text = cart.Total.ToString("0.00", culture), Width = 140, AccessibleName = "Efectivo recibido MXN" };
         var ok = new Button { Text = "Registrar venta de prueba", AutoSize = true };
         var cancel = new Button { Text = "Cancelar", AutoSize = true, DialogResult = DialogResult.Cancel };
-        var notice = new Label { AutoSize = true, MaximumSize = new Size(400, 0), Text = "Solo prueba con datos sintéticos. Modifica existencias y caja locales. No genera CFDI ni incluye impuestos." };
+        var notice = new Label { AutoSize = true, MaximumSize = new Size(400, 0), Text = "Solo prueba con datos sintéticos. Modifica existencias y caja de la sucursal seleccionada. No genera CFDI ni incluye impuestos." };
         var feedback = new Label { AutoSize = true, MaximumSize = new Size(400, 0) };
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
         layout.Controls.AddRange([notice, new Label { Text = $"Total neto: {cart.Total.ToString("C2", culture)}", AutoSize = true },
@@ -275,10 +397,10 @@ internal sealed class PosPanel : UserControl
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return Task.CompletedTask;
         var session = pos;
-        var service = checkout;
+        var service = checkoutBackend;
         return RunAsync(async () =>
         {
-            var result = await Task.Run(() => session.CheckoutCashAsync(service, received));
+            var result = await session.CheckoutCashAsync(service, received);
             Apply(result.Workspace, "");
             status.Text = result.Checkout.Status switch
             {
@@ -297,29 +419,30 @@ internal sealed class PosPanel : UserControl
 
     private Task ShowReceiptsAsync()
     {
-        if (checkout is null || token is null) return Task.CompletedTask;
-        var service = checkout;
-        var currentToken = token;
-        var refundService = canRefund ? refunds : null;
+        if (token is null) return Task.CompletedTask;
         return RunAsync(async () =>
         {
-            using var dialog = new ReceiptHistoryDialog(service, refundService, currentToken);
+            using var dialog = branchClient is not null
+                ? new ReceiptHistoryDialog(branchClient)
+                : checkout is not null ? new ReceiptHistoryDialog(checkout, canRefund ? refunds : null, token) : null;
+            if (dialog is null) { status.Text = "Historial no disponible."; return; }
             dialog.ShowDialog(this);
-            status.Text = "Historial de ventas y devoluciones de entrenamiento consultado.";
+            status.Text = branchClient is null
+                ? "Historial de ventas y devoluciones de entrenamiento consultado."
+                : "Historial remoto de ventas consultado. Devoluciones remotas todavía no están habilitadas.";
             await Task.CompletedTask;
         });
     }
 
     private Task ShowShiftAsync()
     {
-        if (busy || shifts is null || token is null) return Task.CompletedTask;
-        var service = shifts;
-        var currentToken = token;
+        if (busy || shiftClient is null || token is null) return Task.CompletedTask;
+        var service = shiftClient;
         return RunAsync(() =>
         {
-            using var dialog = new CashShiftDialog(service, currentToken);
+            using var dialog = new CashShiftDialog(service);
             dialog.ShowDialog(this);
-            status.Text = "Turno de caja local de entrenamiento.";
+            status.Text = branchClient is null ? "Turno de caja local de entrenamiento." : "Turno remoto de caja de entrenamiento.";
             return Task.CompletedTask;
         });
     }
@@ -335,15 +458,15 @@ internal sealed class PosPanel : UserControl
 
     private Task SearchAsync()
     {
-        if (catalog is null || token is null) return Task.CompletedTask;
+        if (posBackend is null || token is null) return Task.CompletedTask;
         var query = search.Text;
         return RunAsync(async () => await SearchCoreAsync(query));
     }
 
     private async Task SearchCoreAsync(string query)
     {
-        if (catalog is null || token is null) return;
-        var found = await Task.Run(() => catalog.SearchAsync(token, query, limit: 100));
+        if (posBackend is null || token is null) return;
+        var found = await posBackend.SearchAsync(query, 100);
         if (found.Status == CatalogStatus.Denied) { EndSession(); status.Text = "Sesión no disponible."; return; }
         matches.DataSource = found.Value?.Select(p => new ProductChoice(p.Product.Sku,
             $"{p.Product.Sku} · {p.Product.Name} · {p.Product.SaleUnit.Symbol}")).ToArray();
