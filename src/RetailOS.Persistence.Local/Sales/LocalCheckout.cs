@@ -85,6 +85,20 @@ public sealed class LocalCheckout(LocalStore store) : ICheckoutRepository
     }
 
     /// <inheritdoc/>
+    public async Task<TrainingReceipt?> FindReceiptAsync(BranchScope scope, Guid actor, Guid saleId, CancellationToken ct)
+    {
+        if (saleId == Guid.Empty || scope.TenantId == Guid.Empty || scope.BranchId == Guid.Empty ||
+            scope.DeviceId == Guid.Empty || actor == Guid.Empty)
+            return null;
+        await using var db = store.CreateContext();
+        var json = await db.TrainingSales.AsNoTracking()
+            .Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId &&
+                x.DeviceId == scope.DeviceId && x.ActorId == actor && x.Id == saleId)
+            .Select(x => x.ReceiptJson).SingleOrDefaultAsync(ct);
+        return json is null ? null : JsonSerializer.Deserialize<TrainingReceipt>(json);
+    }
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<TrainingReceipt>> PendingAsync(BranchScope scope, Guid actor, CancellationToken ct)
     {
         await using var db = store.CreateContext();

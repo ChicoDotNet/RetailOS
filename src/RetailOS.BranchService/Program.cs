@@ -152,6 +152,15 @@ app.MapPost("/api/v1/checkout", async (HttpRequest request, CheckoutCommand body
     return Results.Ok(result);
 });
 
+app.MapGet("/api/v1/receipts/{saleId:guid}", async (HttpRequest request, Guid saleId, CheckoutService checkout,
+    BranchAccessService access, CancellationToken ct) =>
+{
+    var auth = await Authorized(request, access, LocalPermission.Checkout, ct);
+    if (auth is null) return Results.Unauthorized();
+    var receipt = await checkout.FindReceiptAsync(auth.Token, saleId, ct);
+    return receipt is null ? Results.NotFound() : Results.Ok(receipt);
+});
+
 app.MapGet("/api/v1/receipts/pending", async (HttpRequest request, CheckoutService checkout, BranchAccessService access, CancellationToken ct) =>
 {
     var auth = await Authorized(request, access, LocalPermission.Checkout, ct);

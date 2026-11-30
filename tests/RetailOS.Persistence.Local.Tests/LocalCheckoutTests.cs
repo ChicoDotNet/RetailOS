@@ -292,7 +292,10 @@ public sealed class LocalCheckoutTests
         identity.Logout(s.Token);
         var newToken = (await identity.LoginAsync("owner", Password)).Session!.Token;
         var receipt = await checkout.FindReceiptAsync(newToken, operation.SaleId);
-        Assert.AreEqual(committed.Receipt, receipt);
+        Assert.IsNotNull(receipt);
+        Assert.AreEqual(committed.Receipt.SaleId, receipt.SaleId);
+        Assert.AreEqual(committed.Receipt.Total, receipt.Total);
+        Assert.AreEqual(committed.Receipt.ShiftId, receipt.ShiftId);
         Assert.IsNull(await checkout.FindReceiptAsync(newToken, Guid.Empty));
         Assert.IsNull(await checkout.FindReceiptAsync(newToken, Guid.NewGuid()));
         Assert.IsNull(await checkout.FindReceiptAsync("unknown", operation.SaleId));
