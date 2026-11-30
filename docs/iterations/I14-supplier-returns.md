@@ -20,3 +20,6 @@ Devolución física es un hecho distinto de la nota emitida por proveedor. No re
 Revisar CI final, corregir y squash cuando corresponda. I14n multi-recepción, I14o evaluación de proveedor, I14p gastos de adquisición; saldo a favor/reembolso y diferencias de crédito, lotes y devoluciones multilínea, RFQ ampliaciones y CFDI posterior. I15 costeo, I16 lotes/FEFO. I12/I13 QA externo siguen abiertos.
 ## Balance
 Inicio/cierre 11/48, 22.92%, 3 abiertas, 34 posteriores, 37 por cerrar. +3 cortes implementados I14m.1–3, 14 cortes anteriores integrados, +3 métodos de prueba. No afirmar aceptación ni incrementar numerador principal.
+
+## Evidencia de cierre — PR #40
+PR [#40](https://github.com/ChicoDotNet/RetailOS/pull/40) abierto. 0aa76acb CI 46387404276 success (log: 547/547 métodos públicos explícitos documentados, 163 pruebas aprobadas, cero fallos/omisiones; coverage union contract pasó, porcentajes específicos no inspeccionados). I14m.1 validado por CI completo; da24f009 crédito, cb4de46b/3f9b64de UI, 5adffd99 redondeo/tenant y HEAD final aún en validación al consultar. +3 cortes implementados, 1 con CI observado al redactar, 3 métodos nuevos, 14 previos integrados. No sustituye QA físico ni promoción a main.
