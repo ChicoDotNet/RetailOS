@@ -16,6 +16,7 @@ public sealed class LocalCatalogTests
     private static UnitOfMeasure Kilo => UnitOfMeasure.Create("kg", QuantityDimension.Mass, 1m);
     private static UnitOfMeasure Gram => UnitOfMeasure.Create("g", QuantityDimension.Mass, .001m);
 
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup]
     public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
@@ -33,6 +34,7 @@ public sealed class LocalCatalogTests
     private static ProductDraft Draft(Guid department, string sku = "0001", string barcode = "0012345")
         => new(null, 0, sku, "Bistec de res", department, ProductKind.Stocked, Kilo, Kilo, Gram, [barcode]);
 
+    /// <summary>Verifies: Creates Persistent Department Product And Finds Leading Zero Barcode.</summary>
     [TestMethod]
     public async Task CreatesPersistentDepartmentProductAndFindsLeadingZeroBarcode()
     {
@@ -51,6 +53,7 @@ public sealed class LocalCatalogTests
         Assert.AreEqual(1, (await reopened.ListDepartmentsAsync(newToken)).Value!.Count);
     }
 
+    /// <summary>Verifies: Codes Are Unique Across Sku And Barcode And Department Names Are Unique.</summary>
     [TestMethod]
     public async Task CodesAreUniqueAcrossSkuAndBarcodeAndDepartmentNamesAreUnique()
     {
@@ -65,6 +68,7 @@ public sealed class LocalCatalogTests
         Assert.AreEqual(1, (await service.SearchAsync(token, "")).Value!.Count);
     }
 
+    /// <summary>Verifies: Scope Is Derived From Session And Cashier Cannot Write.</summary>
     [TestMethod]
     public async Task ScopeIsDerivedFromSessionAndCashierCannotWrite()
     {
@@ -85,6 +89,7 @@ public sealed class LocalCatalogTests
         Assert.AreEqual(CatalogStatus.Success, (await other.SaveAsync(otherToken, Draft(own.Id))).Status);
     }
 
+    /// <summary>Verifies: Updates Use Optimistic Version And Inactive Products Remain In History.</summary>
     [TestMethod]
     public async Task UpdatesUseOptimisticVersionAndInactiveProductsRemainInHistory()
     {
@@ -107,6 +112,7 @@ public sealed class LocalCatalogTests
         Assert.AreEqual(2L, (long)(await cmd.ExecuteScalarAsync())!);
     }
 
+    /// <summary>Verifies: Invalid Draft Does Not Write And Search Is Bounded.</summary>
     [TestMethod]
     public async Task InvalidDraftDoesNotWriteAndSearchIsBounded()
     {

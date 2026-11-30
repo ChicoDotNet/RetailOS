@@ -18,6 +18,7 @@ public sealed class LocalCheckout(LocalStore store) : ICheckoutRepository
 {
     private static string Hash(CheckoutCommand command) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
         new { command.ListId, command.CashReceived, Lines = command.Lines.OrderBy(x => x.Quote.ProductId).ToArray() })));
+    /// <inheritdoc/>
     public async Task<CheckoutResult> CommitAsync(BranchScope scope, Guid actor, CheckoutCommand command, CancellationToken ct)
     {
         var hash = Hash(command);
@@ -83,6 +84,7 @@ public sealed class LocalCheckout(LocalStore store) : ICheckoutRepository
         return new(CheckoutStatus.Success, receipt);
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<TrainingReceipt>> PendingAsync(BranchScope scope, Guid actor, CancellationToken ct)
     {
         await using var db = store.CreateContext();

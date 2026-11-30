@@ -15,9 +15,11 @@ public sealed class LocalStoreTests
     private readonly BranchScope scope = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
     private readonly MovementCommand movement = new(Guid.NewGuid(), Guid.NewGuid(), 0.750m, new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
 
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup]
     public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
+    /// <summary>Verifies: Migration Enables Wal And Persists Atomic Movement And Outbox Across Restart.</summary>
     [TestMethod]
     public async Task MigrationEnablesWalAndPersistsAtomicMovementAndOutboxAcrossRestart()
     {
@@ -45,6 +47,7 @@ public sealed class LocalStoreTests
         Assert.AreEqual(1L, (long)(await sql.ExecuteScalarAsync())!);
     }
 
+    /// <summary>Verifies: Catalog Migration Preserves Existing I05 Movement And Outbox.</summary>
     [TestMethod]
     public async Task CatalogMigrationPreservesExistingI05MovementAndOutbox()
     {
@@ -64,6 +67,7 @@ public sealed class LocalStoreTests
         CollectionAssert.Contains((await current.Database.GetAppliedMigrationsAsync()).ToList(), "20261129010000_AddCatalog");
     }
 
+    /// <summary>Verifies: Idempotency Conflict And Tenant Branch Isolation.</summary>
     [TestMethod]
     public async Task IdempotencyConflictAndTenantBranchIsolation()
     {
@@ -86,6 +90,7 @@ public sealed class LocalStoreTests
         Assert.IsFalse(await store.AcknowledgeAsync(scope, Guid.NewGuid()));
     }
 
+    /// <summary>Verifies: Outbox Failure Rolls Back Movement.</summary>
     [TestMethod]
     public async Task OutboxFailureRollsBackMovement()
     {
@@ -103,6 +108,7 @@ public sealed class LocalStoreTests
         Assert.AreEqual(RecordMovementResult.Recorded, await store.RecordAsync(scope, movement));
     }
 
+    /// <summary>Verifies: Invalid Scope Quantity Or Limit Is Rejected.</summary>
     [TestMethod]
     public async Task InvalidScopeQuantityOrLimitIsRejected()
     {
@@ -113,6 +119,7 @@ public sealed class LocalStoreTests
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
     }
 
+    /// <summary>Verifies: Pending Events Are Ordered By Local Sequence And Bounded.</summary>
     [TestMethod]
     public async Task PendingEventsAreOrderedByLocalSequenceAndBounded()
     {

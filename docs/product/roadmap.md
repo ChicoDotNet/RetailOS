@@ -110,3 +110,6 @@ Estimación de 48 incrementos de desarrollo y estabilización más I00 documenta
 Mapa preliminar por módulo, no asignación final individual. Refinar historias y dependencias antes de cada I. RF044 autoservicio no comprometido para GA. I01 deberá crear matriz RF→US→test y deuda de alcance restante; no declarar cobertura funcional plena por completar iteraciones.
 
 Escenario orientativo de planeación: 48 × 1–5 días efectivos = 48–240 días; confianza baja hasta medir velocidad, hardware, disponibilidad del PO y PAC. El número de iteraciones es una hipótesis de descomposición, no de esfuerzo uniforme.
+
+## Repriorización aprobada — POS gratuito local-first
+No sustituye las iteraciones ni renumera RF. I12.P1–P4: 70 giros, persistencia, selección, importación asistida, inventario inicial atómico en alta rápida. I12.P6a: 201 plantillas genéricas prioritarias; no equivale a catálogo comercial completo. Siguiente: P4b mayoreo y descuentos, P4c lotes de apertura y asociación persistente al maestro; P5 ClickOnce y paquetes autenticados, P6b GTIN autorizados y cobertura medida. Mantener I13 MultiCaja y especialización local I14–I24. Cloud optativo posterior; M2–M4 marketplace multicomercio y red logística diferidos por decisión PO. Consultar handoff para evidencia y próximos pasos.

@@ -5,6 +5,7 @@ public enum LocalPermission { ConfigureBranch = 1, ManageIdentity, ReadCatalog, 
 
 public static class LocalPermissions
 {
+    /// <summary>Checks whether a local role grants the requested permission.</summary>
     public static bool Allows(LocalRole role, LocalPermission permission)
     {
         if (!Enum.IsDefined(permission)) return false;

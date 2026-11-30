@@ -6,6 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using RetailOS.Application.Catalog;
 using RetailOS.Domain.Catalog;
 using RetailOS.Domain.Pricing;
+using RetailOS.Domain.Inventory;
+using RetailOS.Contracts.Inventory;
+using RetailOS.Persistence.Local.Inventory;
 using RetailOS.Persistence.Local.Pricing;
 
 namespace RetailOS.Persistence.Local.Catalog;
@@ -16,13 +19,25 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))
         .Normalize(NormalizationForm.FormC).ToUpperInvariant();
 
+    /// <inheritdoc/>
     public Task<ImportResult> ImportRetailAsync(CatalogActor actor, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default)
         => ImportCoreAsync(actor, null, preview, minimumMargin, ct);
 
+    /// <inheritdoc/>
     public Task<ImportResult> ImportNewAsync(CatalogActor actor, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default)
         => ImportCoreAsync(actor, priceListId, preview, minimumMargin, ct);
 
-    private async Task<ImportResult> ImportCoreAsync(CatalogActor actor, Guid? selectedListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct)
+    /// <inheritdoc/>
+    public Task<ImportResult> ImportRetailOpeningAsync(CatalogActor actor, BranchScope scope, CsvPreview preview, decimal quantity, decimal minimumMargin, CancellationToken ct = default)
+    {
+        if (scope.TenantId != actor.TenantId || scope.BranchId == Guid.Empty || scope.DeviceId == Guid.Empty ||
+            !preview.IsValid || preview.Rows.Count != 1 || quantity <= 0 ||
+            (preview.Rows[0].Unit == "pza" && decimal.Truncate(quantity) != quantity))
+            return Task.FromResult(new ImportResult(CatalogStatus.Invalid, 0, [new(0, "Existencia inicial inválida.")]));
+        return ImportCoreAsync(actor, null, preview, minimumMargin, ct, scope, quantity);
+    }
+
+    private async Task<ImportResult> ImportCoreAsync(CatalogActor actor, Guid? selectedListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct, BranchScope? openingScope = null, decimal openingQuantity = 0m)
     {
         if (!preview.IsValid) return new(CatalogStatus.Invalid, 0, preview.Issues);
         await using var db = store.CreateContext();
@@ -92,6 +107,16 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
                 TenantId = tenant, ProductId = product.Id, Version = 1, ActorId = actor.UserId,
                 AtUtc = now, Snapshot = JsonSerializer.Serialize(new ProductEntry(product, 1, true))
             });
+            if (openingScope is { } scope)
+            {
+                var warehouse = await LocalInventoryPurchasing.EnsureWarehouseAsync(db, scope.TenantId, scope.BranchId, ct);
+                var movement = StockMovement.Create(Guid.NewGuid(), product.Id, InventoryMovementKind.Opening,
+                    openingQuantity, row.Cost, null, "Inventario inicial · alta rápida", actor.UserId, now);
+                var status = await LocalInventoryPurchasing.ApplyStockAsync(db, scope, warehouse.Id, movement, ct);
+                if (status != RetailOS.Application.Inventory.InventoryStatus.Success)
+                    return new(CatalogStatus.Invalid, 0, [new(row.Row, "No se pudo registrar la existencia inicial.")]);
+                LocalInventoryPurchasing.AddMovementEvents(db, scope, warehouse.Id, movement);
+            }
             db.PriceRules.Add(new PriceRuleRow
             {
                 TenantId = tenant, Id = Guid.NewGuid(), ProductId = product.Id, ProductVersion = 1,

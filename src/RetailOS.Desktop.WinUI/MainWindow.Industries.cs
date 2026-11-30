@@ -96,8 +96,8 @@ public sealed partial class MainWindow
             QuickName.Text = product.Name;
             QuickDepartment.Text = MexicanIndustryCatalog.SuggestedDepartment(product.Id, state.ModuleIds);
             QuickUnit.SelectedIndex = product.Unit == "kg" ? 1 : 0;
-            QuickCost.Text = QuickSalePrice.Text = "";
-            ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo y precio; aún no se ha creado el producto.");
+            QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = "";
+            ShowQuickFeedback(InfoBarSeverity.Informational, "Plantilla preparada. Confirma el SKU y captura costo, precio y existencia opcional; aún no se ha creado el producto.");
         });
     }
     private async void IndustryBatch_Click(object sender, RoutedEventArgs args)

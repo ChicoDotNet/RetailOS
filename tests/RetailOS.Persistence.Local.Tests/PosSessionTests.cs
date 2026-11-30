@@ -16,6 +16,7 @@ public sealed class PosSessionTests
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-pos-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic owner password";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
     private async Task<(LocalIdentityStore Identity, CatalogService Catalog, PriceBookService Prices, PosSession Pos, string Owner, string Cashier, Guid List, ProductEntry Piece)> Setup()
@@ -45,6 +46,7 @@ public sealed class PosSessionTests
         return (identity, catalog, prices, pos, owner, cashier, list, item);
     }
 
+    /// <summary>Verifies: Scanner Uses Exact Code And Aggregate Quantity For Tier.</summary>
     [TestMethod]
     public async Task ScannerUsesExactCodeAndAggregateQuantityForTier()
     {
@@ -60,6 +62,7 @@ public sealed class PosSessionTests
         Assert.AreEqual(207.50m, (await pos.AddCodeAsync("0002", .75m)).Cart!.Total);
     }
 
+    /// <summary>Verifies: Revocation Clears Cart And No New Price Can Be Supplied By Caller.</summary>
     [TestMethod]
     public async Task RevocationClearsCartAndNoNewPriceCanBeSuppliedByCaller()
     {
@@ -73,6 +76,7 @@ public sealed class PosSessionTests
         Assert.AreEqual(PosStatus.Denied, (await pos.AddCodeAsync("0001", 1)).Status);
     }
 
+    /// <summary>Verifies: Product Version Change Cannot Silently Reinterpret Existing Line.</summary>
     [TestMethod]
     public async Task ProductVersionChangeCannotSilentlyReinterpretExistingLine()
     {
@@ -88,6 +92,7 @@ public sealed class PosSessionTests
         Assert.AreEqual(PosStatus.StaleProduct, (await pos.AddCodeAsync("0001", 1)).Status);
     }
 
+    /// <summary>Verifies: Hold Resume And Discount Are Demonstration Only.</summary>
     [TestMethod]
     public async Task HoldResumeAndDiscountAreDemonstrationOnly()
     {

@@ -6,6 +6,7 @@ namespace RetailOS.Application.Catalog;
 /// <summary>Derives tenant and actor from the validated local session; never takes scope from the UI.</summary>
 public sealed class CatalogService(ILocalIdentity identity, ICatalogRepository repository)
 {
+    /// <summary>Creates a new department in the authorized tenant, rejecting duplicate names.</summary>
     public async Task<CatalogResult<DepartmentInfo>> CreateDepartmentAsync(string token, string name, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);
@@ -14,6 +15,7 @@ public sealed class CatalogService(ILocalIdentity identity, ICatalogRepository r
         return await repository.CreateDepartmentAsync(Actor(session), name.Trim(), ct);
     }
 
+    /// <summary>Lists the departments of the specified or authenticated tenant.</summary>
     public async Task<CatalogResult<IReadOnlyList<DepartmentInfo>>> ListDepartmentsAsync(string token, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ReadCatalog, ct);
@@ -21,6 +23,7 @@ public sealed class CatalogService(ILocalIdentity identity, ICatalogRepository r
         return new(CatalogStatus.Success, await repository.ListDepartmentsAsync(session.Installation.Scope.TenantId, ct));
     }
 
+    /// <summary>Creates or updates a product using its expected version, preserving catalog history.</summary>
     public async Task<CatalogResult<ProductEntry>> SaveAsync(string token, ProductDraft draft, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);
@@ -37,6 +40,7 @@ public sealed class CatalogService(ILocalIdentity identity, ICatalogRepository r
         return await repository.SaveAsync(Actor(session), product, draft.ExpectedVersion, draft.Active, ct);
     }
 
+    /// <summary>Searches the tenant catalog by name, SKU or barcode within the requested limit.</summary>
     public async Task<CatalogResult<IReadOnlyList<ProductEntry>>> SearchAsync(string token, string query, bool includeInactive = false, int limit = 100, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, includeInactive ? LocalPermission.ManageCatalog : LocalPermission.ReadCatalog, ct);

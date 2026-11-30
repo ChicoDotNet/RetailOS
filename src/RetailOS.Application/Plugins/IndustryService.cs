@@ -9,12 +9,15 @@ public sealed record IndustrySelection(IReadOnlyList<string> ModuleIds, IReadOnl
 
 public interface IIndustryRepository
 {
+    /// <summary>Reads the selected module identifiers for the supplied branch scope.</summary>
     Task<IReadOnlyList<string>> ReadAsync(BranchScope scope, CancellationToken ct = default);
+    /// <summary>Persists the selected industry identifiers without modifying commercial inventory.</summary>
     Task SaveAsync(BranchScope scope, IReadOnlyList<string> ids, CancellationToken ct = default);
 }
 
 public sealed class IndustryService(ILocalIdentity identity, IIndustryRepository repository)
 {
+    /// <summary>Reads the current branch's selected industries and available templates.</summary>
     public async Task<CatalogResult<IndustrySelection>> ReadAsync(string token, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ReadCatalog, ct);
@@ -23,6 +26,7 @@ public sealed class IndustryService(ILocalIdentity identity, IIndustryRepository
         return new(CatalogStatus.Success, new(ids, MexicanIndustryCatalog.SelectProducts(ids)));
     }
 
+    /// <summary>Persists the selected industry identifiers without modifying commercial inventory.</summary>
     public async Task<CatalogResult<IndustrySelection>> SaveAsync(string token, IEnumerable<string> ids, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManageCatalog, ct);

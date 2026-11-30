@@ -5,6 +5,7 @@ namespace RetailOS.Application.Plugins;
 /// <summary>Creates a draft, not an importable price list until the merchant enters cost and price.</summary>
 public static class IndustryCsvDraft
 {
+    /// <summary>Builds a CSV draft for the selected master templates without inventing cost, price or barcode.</summary>
     public static string Create(IndustrySelection selection, IEnumerable<string> templateIds)
     {
         ArgumentNullException.ThrowIfNull(selection);

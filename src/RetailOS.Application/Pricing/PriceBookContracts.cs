@@ -15,8 +15,12 @@ public sealed record PriceBookResult<T>(PriceBookStatus Status, T? Value) where 
 
 public interface IPriceBookRepository
 {
+    /// <summary>Creates a named price list in the authorized tenant.</summary>
     Task<PriceBookResult<PriceListInfo>> CreateListAsync(CatalogActor actor, string name, CancellationToken ct = default);
+    /// <summary>Lists available price lists for the tenant.</summary>
     Task<IReadOnlyList<PriceListInfo>> ListsAsync(Guid tenantId, CancellationToken ct = default);
+    /// <summary>Adds a price rule with its applicable scope and product version.</summary>
     Task<PriceBookResult<StoredPrice>> AddRuleAsync(CatalogActor actor, Guid branchId, PriceDraft draft, CancellationToken ct = default);
+    /// <summary>Calculates a quantity-specific price using applicable rules and validity dates.</summary>
     Task<PriceBookResult<SalePrice>> QuoteAsync(Guid tenantId, Guid branchId, Guid productId, Guid listId, decimal quantity, DateTimeOffset now, CancellationToken ct = default);
 }

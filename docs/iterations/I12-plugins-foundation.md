@@ -44,3 +44,6 @@ Diferir M2–M4 (marketplace multicomercio y reparto estilo Rappi/Uber Eats). M1
 4. Quita Frutería: las plantillas exclusivas dejan de aparecer, el producto Limón existente permanece en catálogo.
 5. Selecciona varios productos nuevos, prepara CSV, completa costos/precios, selecciona lista y previsualiza/importa. Verifica los productos y precios en caja de entrenamiento; existencias por el flujo de inventario.
 6. Cajero no debe poder modificar módulos. Ejecutar pruebas focalizadas y regresión; verificar actualización de BD previa y respaldos.
+
+## Seguimiento posterior
+PR #29 integrado en dev mediante squash 35081c4; CI integrado 46356362133 success. Las cifras 33 y el paso de QA de ese corte son históricos; la rama siguiente amplía a 201 plantillas. Ver [I12 inventario onboarding](I12-inventory-onboarding.md) y [handoff](../engineering/handoff.md).

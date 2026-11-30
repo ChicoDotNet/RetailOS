@@ -8,6 +8,7 @@ public sealed class LocalIdentityTests
 {
     private const string Password = "synthetic correct horse battery";
 
+    /// <summary>Verifies: Password Hashes Are Salted And Never Plaintext.</summary>
     [TestMethod]
     public void PasswordHashesAreSaltedAndNeverPlaintext()
     {
@@ -21,6 +22,7 @@ public sealed class LocalIdentityTests
         Assert.IsFalse(hasher.Verify(first, Password + "!"));
     }
 
+    /// <summary>Verifies: Password Policy Rejects Short Long Whitespace And Null.</summary>
     [TestMethod]
     public void PasswordPolicyRejectsShortLongWhitespaceAndNull()
     {
@@ -34,6 +36,7 @@ public sealed class LocalIdentityTests
         Assert.IsFalse(hasher.Verify(hasher.Hash(Password), null));
     }
 
+    /// <summary>Verifies: Cashier Cannot Manage Catalog Identity Or Sync.</summary>
     [TestMethod]
     public void CashierCannotManageCatalogIdentityOrSync()
     {
@@ -45,6 +48,7 @@ public sealed class LocalIdentityTests
             Assert.IsFalse(LocalPermissions.Allows(LocalRole.Cashier, permission));
     }
 
+    /// <summary>Verifies: Manager Can Operate But Not Configure Identity Or Synchronization.</summary>
     [TestMethod]
     public void ManagerCanOperateButNotConfigureIdentityOrSynchronization()
     {
@@ -56,6 +60,7 @@ public sealed class LocalIdentityTests
             Assert.IsFalse(LocalPermissions.Allows(LocalRole.Manager, permission));
     }
 
+    /// <summary>Verifies: Owner Can Manage All Defined Permissions But Unknown Inputs Fail Closed.</summary>
     [TestMethod]
     public void OwnerCanManageAllDefinedPermissionsButUnknownInputsFailClosed()
     {

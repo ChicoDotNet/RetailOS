@@ -6,6 +6,7 @@ public sealed record StockMovement(
     Guid Id, Guid ProductId, InventoryMovementKind Kind, decimal QuantityDelta,
     decimal? CostPerStockUnit, Guid? ReferenceId, string? Reason, Guid ActorId, DateTimeOffset OccurredAtUtc)
 {
+    /// <summary>Creates a validated stock movement and derives the signed quantity from its kind.</summary>
     public static StockMovement Create(Guid id, Guid productId, InventoryMovementKind kind, decimal quantity,
         decimal? costPerStockUnit, Guid? referenceId, string? reason, Guid actorId, DateTimeOffset occurredAtUtc)
     {
@@ -27,6 +28,7 @@ public sealed record StockMovement(
 
 public sealed record StockBalance(decimal Quantity)
 {
+    /// <summary>Returns the balance after applying a movement, rejecting negative inventory.</summary>
     public StockBalance Apply(StockMovement movement)
     {
         ArgumentNullException.ThrowIfNull(movement);

@@ -28,12 +28,20 @@ public sealed record InventoryResult<T>(InventoryStatus Status, T? Value) where 
 
 public interface IInventoryPurchasingRepository
 {
+    /// <summary>Creates a supplier in the authorized tenant.</summary>
     Task<InventoryResult<SupplierInfo>> CreateSupplierAsync(CatalogActor actor, SupplierDraft draft, CancellationToken ct = default);
+    /// <summary>Lists active suppliers for the tenant.</summary>
     Task<IReadOnlyList<SupplierInfo>> ListSuppliersAsync(Guid tenantId, CancellationToken ct = default);
+    /// <summary>Creates a purchase order for the authorized branch with validated product versions.</summary>
     Task<InventoryResult<PurchaseOrderInfo>> CreateOrderAsync(CatalogActor actor, Guid branchId, PurchaseOrderDraft draft, CancellationToken ct = default);
+    /// <summary>Lists purchase orders in the branch.</summary>
     Task<IReadOnlyList<PurchaseOrderInfo>> ListOrdersAsync(Guid tenantId, Guid branchId, CancellationToken ct = default);
+    /// <summary>Records a purchase receipt and corresponding stock movements, using the receipt identifier to prevent duplication.</summary>
     Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default);
+    /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
     Task<InventoryResult<StockInfo>> AdjustAsync(CatalogActor actor, BranchScope scope, StockAdjustmentDraft draft, CancellationToken ct = default);
+    /// <summary>Retrieves the stock balance of a product in the branch.</summary>
     Task<InventoryResult<StockInfo>> GetStockAsync(Guid tenantId, Guid branchId, Guid productId, CancellationToken ct = default);
+    /// <summary>Retrieves a bounded list of stock ledger movements for the product.</summary>
     Task<IReadOnlyList<StockMovementInfo>> GetLedgerAsync(Guid tenantId, Guid branchId, Guid productId, int limit, CancellationToken ct = default);
 }

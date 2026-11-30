@@ -6,10 +6,12 @@ namespace RetailOS.Application.Tests;
 [TestClass]
 public sealed class ShellNavigationTests
 {
+    /// <summary>Verifies: Shell Starts At Home.</summary>
     [TestMethod]
     public void ShellStartsAtHome()
         => Assert.AreEqual(ShellPage.Home, new ShellNavigation().Current);
 
+    /// <summary>Verifies: Routes Activate Only Available Pages.</summary>
     [TestMethod]
     public void RoutesActivateOnlyAvailablePages()
     {
@@ -24,6 +26,7 @@ public sealed class ShellNavigationTests
         Assert.AreEqual(ShellPage.Home, navigation.Current);
     }
 
+    /// <summary>Verifies: Invalid Routes Preserve Current Page.</summary>
     [TestMethod]
     public void InvalidRoutesPreserveCurrentPage()
     {

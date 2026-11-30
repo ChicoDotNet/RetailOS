@@ -12,6 +12,7 @@ public sealed record UnitOfMeasure
     private UnitOfMeasure(string symbol, QuantityDimension dimension, decimal factor)
         => (Symbol, Dimension, FactorToBase) = (symbol, dimension, factor);
 
+    /// <summary>Creates a unit with a positive conversion factor in the specified dimension.</summary>
     public static UnitOfMeasure Create(string symbol, QuantityDimension dimension, decimal factorToBase)
     {
         if (string.IsNullOrWhiteSpace(symbol) || symbol.Trim().Length > 20 || !Enum.IsDefined(dimension))
@@ -22,6 +23,7 @@ public sealed record UnitOfMeasure
         return new(symbol.Trim(), dimension, factorToBase);
     }
 
+    /// <summary>Converts quantities between units of the same dimension.</summary>
     public decimal ConvertTo(decimal quantity, UnitOfMeasure target)
     {
         ArgumentNullException.ThrowIfNull(target);

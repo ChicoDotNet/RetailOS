@@ -18,6 +18,7 @@ public sealed class LocalInventoryPurchasingTests
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-inventory-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic inventory owner passphrase";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
     private async Task<(LocalIdentityStore Identity, CatalogService Catalog, InventoryPurchasingService Service,
@@ -43,6 +44,7 @@ public sealed class LocalInventoryPurchasingTests
     private static PurchaseOrderDraft Order(ProductEntry p, Guid supplier, decimal qty = 2m, decimal cost = 240m) =>
         new(supplier, [new(p.Product.Id, p.Version, qty, cost)]);
 
+    /// <summary>Verifies: Supplier Order Partial Receipts And Outbox Are Atomic And Idempotent.</summary>
     [TestMethod]
     public async Task SupplierOrderPartialReceiptsAndOutboxAreAtomicAndIdempotent()
     {
@@ -89,6 +91,7 @@ public sealed class LocalInventoryPurchasingTests
             (await service.ReceiveAsync(owner, new(Guid.NewGuid(), order.Id, [new(line.Id, 1m)], DateTimeOffset.UtcNow))).Status);
     }
 
+    /// <summary>Verifies: Opening Adjustment Out And Duplicate Commands Never Allow Negative Stock.</summary>
     [TestMethod]
     public async Task OpeningAdjustmentOutAndDuplicateCommandsNeverAllowNegativeStock()
     {
@@ -110,6 +113,7 @@ public sealed class LocalInventoryPurchasingTests
             (await service.AdjustAsync(owner, opening with { MovementId = Guid.NewGuid() })).Status);
     }
 
+    /// <summary>Verifies: Manager Can Receive And Adjust But Cashier Cannot Manage Inventory.</summary>
     [TestMethod]
     public async Task ManagerCanReceiveAndAdjustButCashierCannotManageInventory()
     {
@@ -128,6 +132,7 @@ public sealed class LocalInventoryPurchasingTests
             new(Guid.NewGuid(), product.Product.Id, product.Version, InventoryMovementKind.Opening, 1, 1, "Inicial", default))).Status);
     }
 
+    /// <summary>Verifies: Tenant Isolation And Product Version Are Checked At Write Time.</summary>
     [TestMethod]
     public async Task TenantIsolationAndProductVersionAreCheckedAtWriteTime()
     {

@@ -2,6 +2,7 @@ namespace RetailOS.Desktop.WinUI;
 
 internal static class StartupDiagnostics
 {
+    /// <summary>Records startup diagnostics without logging sensitive form data.</summary>
     public static void Write(string stage, Exception? exception = null)
     {
         try

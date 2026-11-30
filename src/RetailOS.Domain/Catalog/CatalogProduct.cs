@@ -22,6 +22,7 @@ public sealed class CatalogProduct
         Barcodes = Array.AsReadOnly(barcodes);
     }
 
+    /// <summary>Normalizes an internal SKU or barcode, preserving leading zeros and rejecting unsupported characters.</summary>
     public static string NormalizeCode(string? value)
     {
         var code = value?.Trim() ?? "";
@@ -30,6 +31,7 @@ public sealed class CatalogProduct
         return code.ToUpperInvariant();
     }
 
+    /// <summary>Creates a validated catalog product with compatible units and normalized codes.</summary>
     public static CatalogProduct Create(Guid id, string sku, string name, Guid departmentId, ProductKind kind,
         UnitOfMeasure stockUnit, UnitOfMeasure purchaseUnit, UnitOfMeasure saleUnit, IEnumerable<string> barcodes)
     {
@@ -52,6 +54,8 @@ public sealed class CatalogProduct
         return new(id, NormalizeCode(sku), name.Trim(), departmentId, kind, stockUnit, purchaseUnit, saleUnit, codes);
     }
 
+    /// <summary>Converts a quantity in sale units to stock units.</summary>
     public decimal SaleToStock(decimal quantity) => SaleUnit.ConvertTo(quantity, StockUnit);
+    /// <summary>Converts a quantity in purchase units to stock units.</summary>
     public decimal PurchaseToStock(decimal quantity) => PurchaseUnit.ConvertTo(quantity, StockUnit);
 }

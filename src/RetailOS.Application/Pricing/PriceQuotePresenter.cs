@@ -9,6 +9,7 @@ public interface IPriceQuoteView
     string CostText { get; }
     string MarginText { get; }
     decimal Increment { get; }
+    /// <summary>Displays the outcome of a price calculation.</summary>
     void ShowResult(string message, bool success);
 }
 
@@ -19,6 +20,7 @@ public sealed class PriceQuotePresenter : IDisposable
         | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
     private readonly IPriceQuoteView view;
 
+    /// <summary>Connects price-calculation events to the supplied view.</summary>
     public PriceQuotePresenter(IPriceQuoteView view)
     {
         this.view = view;
@@ -48,5 +50,6 @@ public sealed class PriceQuotePresenter : IDisposable
         }
     }
 
+    /// <summary>Unsubscribes the presenter from the view's calculation event.</summary>
     public void Dispose() => view.CalculateRequested -= Calculate;
 }

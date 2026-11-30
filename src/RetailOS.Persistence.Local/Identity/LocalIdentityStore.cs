@@ -16,6 +16,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
     private readonly ConcurrentDictionary<string, AuthenticatedSession> sessions = new(StringComparer.Ordinal);
     private readonly string dummyHash;
 
+    /// <summary>Initializes a local identity store for the specified database path and clock.</summary>
     public LocalIdentityStore(string path, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -47,6 +48,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -83,6 +85,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         await tx.CommitAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<InstallationInfo?> GetInstallationAsync(CancellationToken ct = default)
     {
         await using var c = await OpenAsync(ct);
@@ -112,6 +115,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         return name.ToUpperInvariant();
     }
 
+    /// <inheritdoc/>
     public async Task<bool> ProvisionAsync(ProvisionRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -150,6 +154,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         return new(Guid.Parse(row.GetString(0)), row.GetString(1), row.GetString(2), (LocalRole)row.GetInt32(3), row.GetBoolean(4), row.GetInt32(5), row.GetInt64(6));
     }
 
+    /// <inheritdoc/>
     public async Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default)
     {
         string normalized;
@@ -200,12 +205,14 @@ public sealed class LocalIdentityStore : ILocalIdentity
         return LocalPermissions.Allows(user.Role, permission) ? session : null;
     }
 
+    /// <inheritdoc/>
     public async Task<AuthenticatedSession?> AuthorizeAsync(string? token, LocalPermission permission, CancellationToken ct = default)
     {
         await using var c = await OpenAsync(ct);
         return await AuthorizeCoreAsync(c, null, token, permission, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<bool> CreateUserAsync(string token, CreateUserRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -223,6 +230,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         return true;
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DisableUserAsync(string token, string username, CancellationToken ct = default)
     {
         var normalized = NormalizeUsername(username);
@@ -240,6 +248,7 @@ public sealed class LocalIdentityStore : ILocalIdentity
         return true;
     }
 
+    /// <inheritdoc/>
     public void Logout(string? token)
     {
         if (!string.IsNullOrEmpty(token)) sessions.TryRemove(token, out _);

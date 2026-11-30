@@ -12,6 +12,7 @@ namespace RetailOS.Persistence.Local.Sales;
 /// <summary>Full same-shift cash training refunds; original sales and cash movements remain immutable.</summary>
 public sealed class LocalRefunds(LocalStore store) : IRefundRepository
 {
+    /// <inheritdoc/>
     public async Task<RefundResult> CommitAsync(BranchScope scope, Guid actor, RefundCommand command, CancellationToken ct)
     {
         await using var db = store.CreateContext();
@@ -72,6 +73,7 @@ public sealed class LocalRefunds(LocalStore store) : IRefundRepository
         catch (DbUpdateException) { return new(RefundStatus.Conflict); }
         return new(RefundStatus.Success, receipt);
     }
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<TrainingRefundReceipt>> ListAsync(BranchScope scope, Guid actor, CancellationToken ct)
     {
         await using var db = store.CreateContext();

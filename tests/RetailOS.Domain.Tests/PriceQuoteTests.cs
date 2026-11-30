@@ -6,6 +6,7 @@ namespace RetailOS.Domain.Tests;
 [TestClass]
 public sealed class PriceQuoteTests
 {
+    /// <summary>Verifies: Gross Margin And Markup Are Different And Round Up.</summary>
     [TestMethod]
     public void GrossMarginAndMarkupAreDifferentAndRoundUp()
     {
@@ -19,6 +20,7 @@ public sealed class PriceQuoteTests
         Assert.AreEqual(1m/3m, markup.ActualMargin!.Value);
     }
 
+    /// <summary>Verifies: Uses Stock To Sale Factor For Weighted And Package Prices.</summary>
     [TestMethod]
     public void UsesStockToSaleFactorForWeightedAndPackagePrices()
     {
@@ -31,6 +33,7 @@ public sealed class PriceQuoteTests
         Assert.IsFalse(pack.RequiresApproval);
     }
 
+    /// <summary>Verifies: Free Prices And Margin Floor Are Explicit.</summary>
     [TestMethod]
     public void FreePricesAndMarginFloorAreExplicit()
     {
@@ -44,6 +47,7 @@ public sealed class PriceQuoteTests
         Assert.IsFalse(exact.RequiresApproval);
     }
 
+    /// <summary>Verifies: Rejects Invalid Price Inputs.</summary>
     [TestMethod]
     public void RejectsInvalidPriceInputs()
     {
@@ -60,6 +64,7 @@ public sealed class PriceQuoteTests
     private static PriceRule Rule(Guid list, Guid? branch, decimal minimum = 1m, int version = 1) =>
         new(Guid.NewGuid(), list, branch, version, minimum, Now.AddDays(-1), null, PriceMethod.Fixed, 100m, .5m, .3m);
 
+    /// <summary>Verifies: Branch And Quantity Tier Have Deterministic Precedence.</summary>
     [TestMethod]
     public void BranchAndQuantityTierHaveDeterministicPrecedence()
     {
@@ -77,6 +82,7 @@ public sealed class PriceQuoteTests
         Assert.AreEqual(PriceResolutionStatus.NotFound, PriceRuleResolver.Resolve(rules, Guid.NewGuid(), branch, 1m, Now).Status);
     }
 
+    /// <summary>Verifies: Validity Is Half Open And Latest Version Wins Or Reports Ambiguity.</summary>
     [TestMethod]
     public void ValidityIsHalfOpenAndLatestVersionWinsOrReportsAmbiguity()
     {
@@ -91,6 +97,7 @@ public sealed class PriceQuoteTests
         Assert.AreEqual(PriceResolutionStatus.Ambiguous, PriceRuleResolver.Resolve([second, tie], list, branch, 1m, Now).Status);
         Assert.AreEqual(PriceResolutionStatus.NotFound, PriceRuleResolver.Resolve([expired, future], list, branch, 1m, Now).Status);
     }
+    /// <summary>Verifies: Fixed Rounding And Zero Cost Zero Price Are Explicit.</summary>
     [TestMethod]
     public void FixedRoundingAndZeroCostZeroPriceAreExplicit()
     {
@@ -103,6 +110,7 @@ public sealed class PriceQuoteTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => PriceQuoteCalculator.Calculate(1m, 1m, PriceMethod.Fixed, 1m, 1m, -.01m));
     }
 
+    /// <summary>Verifies: Rejects Malformed Applicable Rules And Invalid Request.</summary>
     [TestMethod]
     public void RejectsMalformedApplicableRulesAndInvalidRequest()
     {
@@ -117,6 +125,7 @@ public sealed class PriceQuoteTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => PriceRuleResolver.Resolve([valid with { Increment = 0 }], list, branch, 1m, Now));
     }
 
+    /// <summary>Verifies: More Recent Effective Date Precedes Version And Future Tier Is Not Eligible.</summary>
     [TestMethod]
     public void MoreRecentEffectiveDatePrecedesVersionAndFutureTierIsNotEligible()
     {

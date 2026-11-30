@@ -5,6 +5,7 @@ public static class LocalAssetPolicy
     public const string Host = "retailos.local";
     public const string StartUri = "https://retailos.local/preview/index.html";
 
+    /// <summary>Checks whether a URI belongs to the permitted local asset origin.</summary>
     public static bool IsAllowed(string? address)
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri)

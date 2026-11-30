@@ -26,6 +26,7 @@ internal sealed class HardwarePanel : UserControl
     private bool busy;
 
     public bool IsBusy => busy;
+    /// <summary>Initializes hardware diagnostics for the local workstation.</summary>
     public HardwarePanel()
     {
         Dock = DockStyle.Fill;
@@ -75,6 +76,7 @@ internal sealed class HardwarePanel : UserControl
         return result;
     }
 
+    /// <summary>Cancels the current serial-scale diagnostic read.</summary>
     public void CancelRead() => readCts?.Cancel();
 
     private void RefreshPorts()

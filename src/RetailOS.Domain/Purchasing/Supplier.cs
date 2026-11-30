@@ -2,6 +2,7 @@ namespace RetailOS.Domain.Purchasing;
 
 public sealed record Supplier(Guid Id, string Name, string NormalizedName, string? TaxId, string? Phone, string? Email, bool Active)
 {
+    /// <summary>Creates a supplier with normalized name and optional contact information.</summary>
     public static Supplier Create(Guid id, string name, string? taxId = null, string? phone = null, string? email = null)
     {
         if (id == Guid.Empty || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 150)

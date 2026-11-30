@@ -16,6 +16,7 @@ public sealed record PurchaseOrderLine
     public decimal ReceivedStockQuantity => ReceivedQuantity * PurchaseFactorToStock;
     public decimal CostPerStockUnit => UnitCostPerPurchaseUnit / PurchaseFactorToStock;
 
+    /// <summary>Creates a purchase order line with a frozen product version, unit conversion and cost.</summary>
     public PurchaseOrderLine(Guid id, Guid productId, int productVersion, string purchaseUnitSymbol,
         decimal purchaseFactorToStock, decimal orderedQuantity, decimal receivedQuantity, decimal unitCostPerPurchaseUnit)
     {
@@ -50,6 +51,7 @@ public sealed class PurchaseOrder
     private PurchaseOrder(Guid id, Guid supplierId, PurchaseOrderStatus status, IReadOnlyList<PurchaseOrderLine> lines)
         => (Id, SupplierId, Status, Lines) = (id, supplierId, status, lines);
 
+    /// <summary>Creates a purchase order from validated supplier and product lines.</summary>
     public static PurchaseOrder Create(Guid id, Guid supplierId, IEnumerable<PurchaseOrderLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -61,6 +63,7 @@ public sealed class PurchaseOrder
         return new(id, supplierId, PurchaseOrderStatus.Open, Array.AsReadOnly(items));
     }
 
+    /// <summary>Returns an order with the specified line's received quantity updated.</summary>
     public PurchaseOrder Receive(Guid lineId, decimal quantity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
@@ -77,6 +80,7 @@ public sealed class PurchaseOrder
         return new(Id, SupplierId, status, Array.AsReadOnly(updated));
     }
 
+    /// <summary>Returns a canceled order if its current state permits cancellation.</summary>
     public PurchaseOrder Cancel()
     {
         if (Status != PurchaseOrderStatus.Open || Lines.Any(x => x.ReceivedQuantity != 0m))

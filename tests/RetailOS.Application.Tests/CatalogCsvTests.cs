@@ -7,6 +7,7 @@ namespace RetailOS.Application.Tests;
 public sealed class CatalogCsvTests
 {
     private const string Header = "sku,nombre,departamento,unidad,codigo,costo,precio";
+    /// <summary>Verifies: Reads Excel Csv With Leading Zeros Quoted Names And Decimals.</summary>
     [TestMethod]
     public void ReadsExcelCsvWithLeadingZerosQuotedNamesAndDecimals()
     {
@@ -20,6 +21,7 @@ public sealed class CatalogCsvTests
         Assert.AreEqual(250m, row.SalePrice);
     }
 
+    /// <summary>Verifies: Rejects Bad Rows And Conflicting Codes Without Silently Dropping Errors.</summary>
     [TestMethod]
     public void RejectsBadRowsAndConflictingCodesWithoutSilentlyDroppingErrors()
     {
@@ -29,6 +31,7 @@ public sealed class CatalogCsvTests
         CollectionAssert.AreEquivalent(new[] { 3, 4, 5, 6 }, result.Issues.Select(x => x.Row).ToArray());
     }
 
+    /// <summary>Verifies: Rejects Unexpected Header Empty File And Malformed Quotes.</summary>
     [TestMethod]
     public void RejectsUnexpectedHeaderEmptyFileAndMalformedQuotes()
     {

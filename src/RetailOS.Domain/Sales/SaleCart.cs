@@ -13,6 +13,7 @@ public sealed class SaleCart
     private readonly List<CartLine> lines = [];
     public Guid Id { get; }
     public Guid PriceListId { get; }
+    /// <summary>Initializes an empty cart for the selected price list.</summary>
     public SaleCart(Guid id, Guid priceListId)
     {
         if (id == Guid.Empty || priceListId == Guid.Empty) throw new ArgumentException("Cart and price list are required.");
@@ -23,6 +24,7 @@ public sealed class SaleCart
     public bool RequiresApproval => lines.Any(x => x.RequiresApproval);
 
     // Quote quantity is the complete desired line quantity, not an increment.
+    /// <summary>Adds or updates a cart line using the supplied price quote.</summary>
     public CartLine SetQuote(CartQuote quote)
     {
         ArgumentNullException.ThrowIfNull(quote);
@@ -39,6 +41,7 @@ public sealed class SaleCart
         return line;
     }
 
+    /// <summary>Sets the discount on the specified cart line.</summary>
     public void SetDiscount(Guid lineId, decimal discount)
     {
         var index = lines.FindIndex(x => x.Id == lineId);
@@ -49,6 +52,7 @@ public sealed class SaleCart
         lines[index] = line with { Discount = discount };
     }
 
+    /// <summary>Removes the identified line, returning whether it existed.</summary>
     public bool Remove(Guid lineId) => lines.RemoveAll(x => x.Id == lineId) != 0;
 
     internal SaleCart Copy()
@@ -62,6 +66,7 @@ public sealed class CartWorkspace
 {
     private readonly Guid priceListId;
     private readonly Dictionary<Guid, SaleCart> held = [];
+    /// <summary>Initializes a workspace with an active cart for the selected price list.</summary>
     public CartWorkspace(Guid priceListId)
     {
         this.priceListId = priceListId;
@@ -69,6 +74,7 @@ public sealed class CartWorkspace
     }
     public SaleCart Current { get; private set; }
     public IReadOnlyList<Guid> Held => held.Keys.ToArray();
+    /// <summary>Suspends the active cart and returns its identifier.</summary>
     public Guid Hold()
     {
         if (Current.Lines.Count == 0) throw new InvalidOperationException("Cannot hold an empty cart.");
@@ -80,11 +86,13 @@ public sealed class CartWorkspace
         Current = new SaleCart(Guid.NewGuid(), priceListId);
         return id;
     }
+    /// <summary>Completes the identified cart and resets the active workspace as applicable.</summary>
     public void Complete(Guid cartId)
     {
         if (Current.Id != cartId || Current.Lines.Count == 0) throw new InvalidOperationException("No matching active cart.");
         Current = new SaleCart(Guid.NewGuid(), priceListId);
     }
+    /// <summary>Restores a previously suspended cart when available.</summary>
     public bool Resume(Guid cartId)
     {
         if (Current.Lines.Count != 0 || !held.Remove(cartId, out var cart)) return false;

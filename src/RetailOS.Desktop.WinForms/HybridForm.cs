@@ -19,6 +19,7 @@ internal sealed class HybridForm : Form, IPriceQuoteView
     private readonly HardwarePanel hardware = new();
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
 
+    /// <summary>Initializes the hybrid desktop workspace and its tool tabs.</summary>
     public HybridForm()
     {
         Text = "RetailOS · Herramientas de escritorio · I10";
@@ -75,6 +76,7 @@ internal sealed class HybridForm : Form, IPriceQuoteView
     public string CostText => cost.Text;
     public string MarginText => margin.Text;
     public decimal Increment => rounding.SelectedIndex switch { 0 => .01m, 1 => .5m, _ => 1m };
+    /// <summary>Displays the result of a price calculation.</summary>
     public void ShowResult(string message, bool success)
         => result.Text = (success ? "Correcto: " : "Revisa: ") + message;
 

@@ -6,6 +6,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 {
     private Window? window;
 
+    /// <summary>Initializes the WinUI application.</summary>
     public App()
     {
         StartupDiagnostics.Write("App: constructor entered");

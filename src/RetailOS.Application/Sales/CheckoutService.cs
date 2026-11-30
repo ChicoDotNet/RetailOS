@@ -13,11 +13,14 @@ public sealed record TrainingReceipt(Guid SaleId, Guid ShiftId, Guid ActorId, Da
 public sealed record CheckoutResult(CheckoutStatus Status, TrainingReceipt? Receipt = null);
 public interface ICheckoutRepository
 {
+    /// <summary>Commits the authorized operation using its identifier to prevent duplicate effects.</summary>
     Task<CheckoutResult> CommitAsync(BranchScope scope, Guid actor, CheckoutCommand command, CancellationToken ct);
+    /// <summary>Lists training receipts pending acknowledgment or reconciliation.</summary>
     Task<IReadOnlyList<TrainingReceipt>> PendingAsync(BranchScope scope, Guid actor, CancellationToken ct);
 }
 public sealed class CheckoutService(ILocalIdentity identity, ICheckoutRepository repository)
 {
+    /// <summary>Commits the authorized operation using its identifier to prevent duplicate effects.</summary>
     public async Task<CheckoutResult> CommitAsync(string token, CheckoutCommand command, CancellationToken ct = default)
     {
         var s = await identity.AuthorizeAsync(token, LocalPermission.Checkout, ct);
@@ -32,6 +35,7 @@ public sealed class CheckoutService(ILocalIdentity identity, ICheckoutRepository
         try { return await repository.CommitAsync(s.Installation.Scope, s.UserId, command, ct); }
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(CheckoutStatus.Invalid); }
     }
+    /// <summary>Lists training receipts pending acknowledgment or reconciliation.</summary>
     public async Task<IReadOnlyList<TrainingReceipt>> PendingAsync(string token, CancellationToken ct = default)
     {
         var s = await identity.AuthorizeAsync(token, LocalPermission.Checkout, ct);

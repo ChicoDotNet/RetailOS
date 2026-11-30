@@ -12,6 +12,7 @@ public sealed class LocalIndustryTests
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-industry-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic industry passphrase";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup]
     public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
@@ -27,6 +28,7 @@ public sealed class LocalIndustryTests
         return (identity, new IndustryService(identity, new LocalIndustryRepository(store)), token);
     }
 
+    /// <summary>Verifies: Selection Survives Reopen And Is Isolated By Installation.</summary>
     [TestMethod]
     public async Task SelectionSurvivesReopenAndIsIsolatedByInstallation()
     {
@@ -45,6 +47,7 @@ public sealed class LocalIndustryTests
         Assert.AreEqual(0, (await reopened.ReadAsync(next)).Value!.Products.Count);
     }
 
+    /// <summary>Verifies: Cashier May Read But Not Change Selection And Invalid Token Is Denied.</summary>
     [TestMethod]
     public async Task CashierMayReadButNotChangeSelectionAndInvalidTokenIsDenied()
     {

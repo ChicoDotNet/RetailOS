@@ -8,6 +8,7 @@ namespace RetailOS.Application.Tests;
 [TestClass]
 public sealed class IndustryCsvDraftTests
 {
+    /// <summary>Verifies: Draft Deduplicates And Requires Real Costs And Prices.</summary>
     [TestMethod]
     public void DraftDeduplicatesAndRequiresRealCostsAndPrices()
     {
@@ -24,6 +25,7 @@ public sealed class IndustryCsvDraftTests
         Assert.AreEqual(15m, preview.Rows.Single().Cost);
     }
 
+    /// <summary>Verifies: Unselected Templates Are Rejected.</summary>
     [TestMethod]
     public void UnselectedTemplatesAreRejected()
     {

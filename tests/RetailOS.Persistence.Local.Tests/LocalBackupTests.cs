@@ -10,8 +10,10 @@ public sealed class LocalBackupTests
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "RetailOS-backup-" + Guid.NewGuid().ToString("N"));
     private const string Password = "synthetic backup owner passphrase";
+    /// <summary>Removes temporary test data.</summary>
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
+    /// <summary>Verifies: Backup Retains Identity Movement And Outbox And Detects Tampering.</summary>
     [TestMethod]
     public async Task BackupRetainsIdentityMovementAndOutboxAndDetectsTampering()
     {
@@ -47,6 +49,7 @@ public sealed class LocalBackupTests
         Assert.IsFalse(LocalBackup.Verify(destination));
     }
 
+    /// <summary>Verifies: Missing Databases And Nested Destination Do Not Publish Backup.</summary>
     [TestMethod]
     public void MissingDatabasesAndNestedDestinationDoNotPublishBackup()
     {
