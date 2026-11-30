@@ -11,7 +11,9 @@
     <NavigationViewItem Content="Catálogo" Icon="Library" Tag="catalog"/>
     <NavigationViewItem Content="Configuración" Icon="Setting" Tag="settings"/>
    </NavigationView.MenuItems>
-   <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+   <Grid RowDefinitions="Auto,*">
+    <InfoBar x:Name="IdentityNoticeBar" Grid.Row="0" IsOpen="False" IsClosable="False" Margin="16,8,16,0" AutomationProperties.LiveSetting="Assertive"/>
+    <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Padding="32,24,32,24" Spacing="20" MaxWidth="1050" HorizontalAlignment="Stretch">
      <StackPanel Spacing="4">
       <TextBlock x:Name="PageTitle" Text="Centro de operaciones" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
@@ -129,26 +131,27 @@
       <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
        <StackPanel Spacing="12">
         <TextBlock Text="Cuenta y sucursal" Style="{StaticResource SubtitleTextBlockStyle}"/>
+        <ProgressRing x:Name="IdentityProgress" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Left" AutomationProperties.Name="Operación de identidad en curso"/>
         <TextBlock x:Name="IdentityFeedback" Text="Preparando almacenamiento local…" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
         <Button x:Name="RetryIdentityButton" Content="Reintentar conexión local" Click="RetryIdentity_Click" Visibility="Collapsed"/>
         <StackPanel x:Name="SetupPanel" Visibility="Collapsed" Spacing="10">
          <TextBlock Text="Configura tu primera sucursal. Usa datos de prueba en esta versión." TextWrapping="Wrap"/>
          <TextBox x:Name="CompanyInput" Header="Nombre de la empresa" MaxLength="100"/>
          <TextBox x:Name="BranchInput" Header="Nombre de la sucursal" MaxLength="100"/>
-         <TextBox x:Name="OwnerInput" Header="Usuario propietario" MaxLength="64"/>
+         <TextBox x:Name="OwnerInput" Header="Usuario propietario (3–64 caracteres: letras sin acentos, números, punto, guion)" MaxLength="64"/>
          <PasswordBox x:Name="OwnerPassword" Header="Contraseña (15–128 caracteres)" MaxLength="128"/>
          <PasswordBox x:Name="OwnerConfirm" Header="Confirmar contraseña" MaxLength="128"/>
-         <Button Content="Configurar sucursal" Style="{StaticResource AccentButtonStyle}" Click="Provision_Click"/>
+         <Button x:Name="ProvisionButton" Content="Configurar sucursal" Style="{StaticResource AccentButtonStyle}" Click="Provision_Click"/>
         </StackPanel>
         <StackPanel x:Name="LoginPanel" Visibility="Collapsed" Spacing="10">
          <TextBlock Text="Inicia sesión en esta estación. La calculadora de demostración sigue disponible sin cuenta." TextWrapping="Wrap"/>
          <TextBox x:Name="LoginUsername" Header="Usuario" MaxLength="64"/>
          <PasswordBox x:Name="LoginPassword" Header="Contraseña" MaxLength="128"/>
-         <Button Content="Iniciar sesión" Style="{StaticResource AccentButtonStyle}" Click="Login_Click"/>
+         <Button x:Name="LoginButton" Content="Iniciar sesión" Style="{StaticResource AccentButtonStyle}" Click="Login_Click"/>
         </StackPanel>
         <StackPanel x:Name="SessionPanel" Visibility="Collapsed" Spacing="10">
          <TextBlock x:Name="SessionSummary" TextWrapping="Wrap" FontWeight="SemiBold"/>
-         <Button Content="Cerrar sesión" Click="Logout_Click"/>
+         <Button x:Name="LogoutButton" Content="Cerrar sesión" Click="Logout_Click"/>
          <StackPanel x:Name="ManagePanel" Visibility="Collapsed" Spacing="10">
           <TextBlock Text="Administrar usuarios locales" Style="{StaticResource SubtitleTextBlockStyle}"/>
           <TextBox x:Name="NewUsername" Header="Nuevo usuario" MaxLength="64"/>
@@ -156,9 +159,9 @@
           <ComboBox x:Name="NewRole" Header="Rol" SelectedIndex="0">
            <ComboBoxItem Content="Cajero" Tag="cashier"/><ComboBoxItem Content="Encargado" Tag="manager"/>
           </ComboBox>
-          <Button Content="Crear usuario" Click="CreateUser_Click"/>
+          <Button x:Name="CreateUserButton" Content="Crear usuario" Click="CreateUser_Click"/>
           <TextBox x:Name="DisableUsername" Header="Usuario que se desactivará" MaxLength="64"/>
-          <Button Content="Desactivar usuario" Click="DisableUser_Click"/>
+          <Button x:Name="DisableUserButton" Content="Desactivar usuario" Click="DisableUser_Click"/>
          </StackPanel>
         </StackPanel>
        </StackPanel>
@@ -166,6 +169,7 @@
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
+   </Grid>
   </NavigationView>
  </Grid>
 </Window>
