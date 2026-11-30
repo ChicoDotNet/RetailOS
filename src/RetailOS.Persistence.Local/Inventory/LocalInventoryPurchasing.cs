@@ -104,6 +104,31 @@ public sealed class LocalInventoryPurchasing(LocalStore store) : IInventoryPurch
     }
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<PurchaseReceiptInfo>> ListReceiptsAsync(Guid tenantId, Guid branchId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var db = store.CreateContext();
+        var receipts = await db.PurchaseReceipts.AsNoTracking().Where(x =>
+            x.TenantId == tenantId && x.BranchId == branchId && x.OrderId == orderId)
+            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
+        if (receipts.Count == 0) return [];
+        var ids = receipts.Select(x => x.ReceiptId).ToArray();
+        var lines = await (from line in db.PurchaseReceiptLines.AsNoTracking()
+                           join product in db.CatalogProducts.AsNoTracking()
+                               on new { line.TenantId, line.ProductId } equals new { product.TenantId, ProductId = product.Id }
+                           where line.TenantId == tenantId && line.BranchId == branchId && ids.Contains(line.ReceiptId)
+                           orderby product.Sku
+                           select new
+                           {
+                               line.ReceiptId, line.OrderLineId, line.ProductId, product.Sku, product.Name,
+                               line.PurchaseQuantity, line.StockQuantity, StockUnit = product.StockSymbol
+                           }).ToListAsync(ct);
+        return receipts.Select(r => new PurchaseReceiptInfo(r.ReceiptId, r.OrderId, r.CreatedAtUtc,
+            lines.Where(x => x.ReceiptId == r.ReceiptId)
+                .Select(x => new PurchaseReceiptLineInfo(x.OrderLineId, x.ProductId, x.Sku, x.Name,
+                    x.PurchaseQuantity, x.StockQuantity, x.StockUnit)).ToArray())).ToArray();
+    }
+
+    /// <inheritdoc/>
     public async Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(CatalogActor actor, BranchScope scope, ReceiptCommand command, CancellationToken ct = default)
     {
         ValidateScope(scope, actor);
