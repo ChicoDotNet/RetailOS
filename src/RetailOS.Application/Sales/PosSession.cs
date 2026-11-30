@@ -11,10 +11,25 @@ public sealed record CartSnapshot(Guid Id, Guid ListId, IReadOnlyList<CartLine> 
 public sealed record PosResult(PosStatus Status, CartSnapshot? Cart);
 public sealed record PosCheckoutResult(CheckoutResult Checkout, PosResult Workspace);
 
-/// <summary>Authenticated in-memory training workspace. No sale commit or stock mutation.</summary>
-public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, PriceBookService prices, string token)
+/// <summary>Authenticated in-memory training workspace. No sale commit or stock mutation until checkout is delegated to a backend.</summary>
+public sealed class PosSession
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly IPosReadBackend backend;
+    private readonly string? localCheckoutToken;
+
+    /// <summary>Creates a POS workspace backed by local authenticated services.</summary>
+    public PosSession(ILocalIdentity identity, CatalogService catalog, PriceBookService prices, string token)
+    {
+        backend = new LocalPosReadBackend(identity, catalog, prices, token);
+        localCheckoutToken = token;
+    }
+
+    /// <summary>Creates a POS workspace over an abstract authenticated backend such as BranchServiceClient.</summary>
+    public PosSession(IPosReadBackend backend)
+    {
+        this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
+    }
     private CartWorkspace? workspace;
     private CheckoutCommand? pendingCheckout;
 
@@ -29,14 +44,14 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
         await gate.WaitAsync(ct);
         try
         {
-            if (await identity.AuthorizeAsync(token, LocalPermission.Checkout, ct) is null)
+            if (!await backend.IsAuthorizedAsync(ct)
             { workspace = null; return Result(PosStatus.Denied); }
             if (pendingCheckout is not null && !readOnly) return Result(PosStatus.BusyCart);
             PosStatus status;
             try { status = await action(); }
             catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException or KeyNotFoundException)
             { status = PosStatus.Invalid; }
-            if (status == PosStatus.Denied || await identity.AuthorizeAsync(token, LocalPermission.Checkout, ct) is null)
+            if (status == PosStatus.Denied || !await backend.IsAuthorizedAsync(ct)
             { workspace = null; return Result(PosStatus.Denied); }
             return Result(status);
         }
@@ -48,7 +63,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
     {
         if (workspace?.Current.PriceListId == listId) return PosStatus.Success;
         if (workspace is not null && (workspace.Current.Lines.Count != 0 || workspace.Held.Count != 0)) return PosStatus.BusyCart;
-        var lists = await prices.ListsAsync(token, ct);
+        var lists = await backend.ListsAsync(ct);
         if (lists.Status == PriceBookStatus.Denied) return PosStatus.Denied;
         if (lists.Value is null || !lists.Value.Any(x => x.Id == listId)) return PosStatus.NotFound;
         workspace = new CartWorkspace(listId);
@@ -59,14 +74,22 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
     public Task<PosResult> ReadAsync(CancellationToken ct = default) => ExecuteAsync(() =>
         Task.FromResult(workspace is null ? PosStatus.Invalid : PosStatus.Success), ct, readOnly: true);
 
-    /// <summary>Attempts cash checkout of the current cart and returns its outcome.</summary>
-    public async Task<PosCheckoutResult> CheckoutCashAsync(CheckoutService service, decimal cashReceived, CancellationToken ct = default)
+    /// <summary>Attempts cash checkout through the local checkout service while preserving the historical API.</summary>
+    public Task<PosCheckoutResult> CheckoutCashAsync(CheckoutService service, decimal cashReceived, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        if (localCheckoutToken is null) throw new InvalidOperationException("This POS session is not using the local backend.");
+        return CheckoutCashAsync(new LocalPosCheckoutBackend(service, localCheckoutToken), cashReceived, ct);
+    }
+
+    /// <summary>Attempts cash checkout through the supplied backend and preserves the exact command for uncertain retries.</summary>
+    public async Task<PosCheckoutResult> CheckoutCashAsync(IPosCheckoutBackend service, decimal cashReceived, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(service);
         await gate.WaitAsync(ct);
         try
         {
-            if (await identity.AuthorizeAsync(token, LocalPermission.Checkout, ct) is null)
+            if (!await backend.IsAuthorizedAsync(ct))
                 return new(new(CheckoutStatus.Denied), Result(PosStatus.Denied));
             if (workspace is null || workspace.Current.Lines.Count == 0)
                 return new(new(CheckoutStatus.Invalid), Result(PosStatus.Invalid));
@@ -75,7 +98,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
             var command = pendingCheckout ??= new CheckoutCommand(workspace.Current.Id, workspace.Current.PriceListId,
                 workspace.Current.Lines, cashReceived);
             // Retain the exact command after an exception or unknown conflict. Never create a second sale ID for it.
-            var outcome = await service.CommitAsync(token, command, ct);
+            var outcome = await service.CommitAsync(command, ct);
             if (outcome.Status is CheckoutStatus.Success or CheckoutStatus.AlreadyRecorded)
             {
                 workspace.Complete(command.SaleId);
@@ -116,7 +139,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
     private async Task<(PosStatus Status, ProductEntry? Product)> FindAsync(string code, CancellationToken ct)
     {
         var normalized = CatalogProduct.NormalizeCode(code);
-        var search = await catalog.SearchAsync(token, normalized, limit: 100, ct: ct);
+        var search = await backend.SearchAsync(normalized, 100, ct);
         if (search.Status == CatalogStatus.Denied) return (PosStatus.Denied, null);
         var matches = search.Value?.Where(x => x.Active &&
             (x.Product.Sku == normalized || x.Product.Barcodes.Contains(normalized, StringComparer.Ordinal))).ToArray();
@@ -127,7 +150,7 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
     {
         if (workspace is null) return PosStatus.Invalid;
         _ = product.Product.SaleToStock(quantity);
-        var quote = await prices.QuoteAsync(token, product.Product.Id, workspace.Current.PriceListId, quantity, ct);
+        var quote = await backend.QuoteAsync(product.Product.Id, workspace.Current.PriceListId, quantity, ct);
         if (quote.Status == PriceBookStatus.Denied) return PosStatus.Denied;
         if (quote.Status == PriceBookStatus.StaleProduct) return PosStatus.StaleProduct;
         if (quote.Value is not { } value) return PosStatus.PriceUnavailable;

@@ -25,6 +25,9 @@ public sealed class BranchServiceClient : IDisposable
 
     internal BranchServiceClient(HttpMessageHandler handler, Uri endpoint) : this(new HttpClient(handler, disposeHandler: true), endpoint) { }
 
+    /// <summary>Indicates whether a user token is currently held in memory; server-side authorization is still revalidated on each request.</summary>
+    public bool HasUserSession => userToken is not null;
+
     /// <summary>Gets the validated branch-service origin used by this client.</summary>
     public Uri Endpoint => http.BaseAddress!;
 
