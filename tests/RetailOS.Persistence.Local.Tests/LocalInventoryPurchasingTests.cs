@@ -533,4 +533,46 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(0, (await service.ListOrdersAsync(owner)).Value!.Count);
         Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
     }
+
+    /// <summary>Associates actual offers only from invited suppliers to a released requisition and compares eligible replies.</summary>
+    [TestMethod]
+    public async Task RequestComparisonIncludesOnlyLinkedEligibleReplies()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var a = (await service.CreateSupplierAsync(owner, Supplier("Proveedor A"))).Value!;
+        var b = (await service.CreateSupplierAsync(owner, Supplier("Proveedor B"))).Value!;
+        var c = (await service.CreateSupplierAsync(owner, Supplier("Proveedor C"))).Value!;
+        var procurement = new ProcurementService(identity, new LocalProcurement(store));
+        var source = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
+        var today = new DateOnly(2026, 11, 30);
+        await procurement.LinkAsync(owner, new(product.Product.Id, a.Id, null));
+        await procurement.LinkAsync(owner, new(product.Product.Id, b.Id, null));
+        var request = new ProcurementRequestDraft(Guid.NewGuid(), product.Product.Id, product.Version, 2m,
+            today.AddDays(5), "Reponer", [a.Id,b.Id]);
+        Assert.AreEqual(InventoryStatus.Success, (await procurement.CreateAsync(owner, request)).Status);
+        var quote = new SupplierOfferDraft(Guid.NewGuid(), product.Product.Id, product.Version, a.Id, "Q-A", 240m, 1m,
+            today, today.AddDays(10), 2);
+        var bQuote = quote with { Id = Guid.NewGuid(), SupplierId = b.Id, Reference = "Q-B", UnitCost = 216m };
+        var cQuote = quote with { Id = Guid.NewGuid(), SupplierId = c.Id, Reference = "Q-C", UnitCost = 100m };
+        var unlinked = quote with { Id = Guid.NewGuid(), Reference = "OTHER", UnitCost = 50m };
+        foreach (var offer in new[] { quote, bQuote, cQuote, unlinked })
+            Assert.AreEqual(InventoryStatus.Success, (await source.RecordAsync(owner, offer)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await procurement.AttachOfferAsync(owner, request.Id, quote.Id)).Status);
+        await procurement.TransitionAsync(owner, request.Id, ProcurementRequestStatus.Released, "Solicitar");
+        Assert.AreEqual(InventoryStatus.Conflict, (await procurement.AttachOfferAsync(owner, request.Id, cQuote.Id)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await procurement.AttachOfferAsync(owner, request.Id, quote.Id)).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await procurement.AttachOfferAsync(owner, request.Id, quote.Id)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await procurement.AttachOfferAsync(owner, request.Id, bQuote.Id)).Status);
+        var replies = (await procurement.CompareRepliesAsync(owner, request.Id, today)).Value!;
+        Assert.AreEqual(2, replies.Count);
+        Assert.AreEqual(bQuote.Id, replies[0].Id);
+        Assert.AreEqual(quote.Id, replies[1].Id);
+        await source.WithdrawAsync(owner, bQuote.Id, "Retirada");
+        Assert.AreEqual(quote.Id, (await procurement.CompareRepliesAsync(owner, request.Id, today)).Value!.Single().Id);
+        Assert.AreEqual(0, (await procurement.CompareRepliesAsync(owner, request.Id, today.AddDays(11))).Value!.Count);
+        await procurement.TransitionAsync(owner, request.Id, ProcurementRequestStatus.Closed, "Revisada");
+        Assert.AreEqual(InventoryStatus.Conflict, (await procurement.AttachOfferAsync(owner, request.Id, unlinked.Id)).Status);
+        Assert.AreEqual(0, (await service.ListOrdersAsync(owner)).Value!.Count);
+        Assert.AreEqual(0, (await store.GetPendingAsync(scope)).Count);
+    }
 }
