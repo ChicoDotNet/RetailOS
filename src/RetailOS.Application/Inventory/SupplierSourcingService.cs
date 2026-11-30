@@ -13,12 +13,18 @@ public sealed record SupplierOfferInfo(Guid Id, Guid ProductId, int ProductVersi
 {
     public decimal CostPerStockUnit => UnitCost / PurchaseFactorToStock;
 }
+/// <summary>Advisory stock position and replenishment in frozen current purchase units; no mutation.</summary>
+public sealed record ReplenishmentSuggestion(decimal OnHand, decimal Incoming, decimal Position, decimal PurchaseQuantity,
+    decimal ProjectedStock, string StockUnit, string PurchaseUnit, bool RequiresReview);
 public interface ISupplierSourcingRepository
 {
     /// <summary>Records one immutable supplier offer for the authorized branch, with idempotent replay.</summary>
     Task<InventoryResult<SupplierOfferInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierOfferDraft draft, CancellationToken ct);
     /// <summary>Lists offers for a product, including historical and incompatible offers, in the authorized branch.</summary>
     Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> ListAsync(BranchScope scope, Guid productId, CancellationToken ct);
+    /// <summary>Calculates a stock-position suggestion using the current branch's open purchase orders and stock.</summary>
+    Task<InventoryResult<ReplenishmentSuggestion>> SuggestAsync(BranchScope scope, Guid productId,
+        decimal reorderPoint, decimal target, decimal purchaseIncrement, CancellationToken ct);
     /// <summary>Compares eligible current-version offers for the requested purchase quantity and date.</summary>
     Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareAsync(BranchScope scope, Guid productId, decimal quantity, DateOnly date, CancellationToken ct);
 }
@@ -57,5 +63,17 @@ public sealed class SupplierSourcingService(ILocalIdentity identity, ISupplierSo
         if (s is null) return new(InventoryStatus.Denied, null);
         if (productId == Guid.Empty || quantity <= 0 || date == default) return new(InventoryStatus.Invalid, null);
         return await repository.CompareAsync(s.Installation.Scope, productId, quantity, date, ct);
+    }
+
+    /// <summary>Suggests a purchase quantity from current stock and incoming goods; thresholds are in stock units and increment in purchase units.</summary>
+    public async Task<InventoryResult<ReplenishmentSuggestion>> SuggestAsync(string token, Guid productId,
+        decimal reorderPoint, decimal target, decimal purchaseIncrement, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (productId == Guid.Empty || reorderPoint < 0 || target < reorderPoint || purchaseIncrement <= 0)
+            return new(InventoryStatus.Invalid, null);
+        try { return await repository.SuggestAsync(s.Installation.Scope, productId, reorderPoint, target, purchaseIncrement, ct); }
+        catch (OverflowException) { return new(InventoryStatus.Invalid, null); }
     }
 }

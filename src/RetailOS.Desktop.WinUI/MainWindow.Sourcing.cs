@@ -18,6 +18,7 @@ public sealed partial class MainWindow
         SourcingSku.Text = SourcingReference.Text = SourcingCost.Text = SourcingFrom.Text = SourcingUntil.Text = SourcingDate.Text = "";
         SourcingMinimum.Text = SourcingQuantity.Text = "1"; SourcingLeadDays.Text = "0";
         SourcingSummary.Text = "";
+        ReplenishmentSummary.Text = ""; ReorderPointInput.Text = TargetStockInput.Text = ""; PurchaseIncrementInput.Text = "1";
     }
 
     private async void SourcingRecord_Click(object sender, RoutedEventArgs args)
@@ -122,6 +123,31 @@ public sealed partial class MainWindow
             PurchaseQtyInput.Text = quantity.ToString(culture);
             PurchaseCostInput.Text = offer.UnitCost.ToString("G29", culture);
             InventoryFeedback.Text = "Partida prellenada. Confirma cantidad, proveedor y costo en Orden de compra; todavía no se agregó ni creó ninguna orden.";
+        });
+    }
+
+    private async void ReplenishmentCalculate_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || !TryInventoryNumber(ReorderPointInput.Text, out var point) ||
+            !TryInventoryNumber(TargetStockInput.Text, out var target) || !TryInventoryNumber(PurchaseIncrementInput.Text, out var increment))
+        { InventoryFeedback.Text = "Indica punto de pedido, objetivo e incremento de compra."; return; }
+        var sku = SourcingSku.Text.Trim();
+        await RunInventoryAsync(async (service, token) =>
+        {
+            if (sourcing is not { } source) return;
+            var product = await FindInventoryProductAsync(token, sku);
+            if (token != sessionToken) return;
+            if (product is null) { ReplenishmentSummary.Text = ""; InventoryFeedback.Text = "Producto no encontrado."; return; }
+            var result = await Task.Run(() => source.SuggestAsync(token, product.Product.Id, point, target, increment));
+            if (token != sessionToken) return;
+            if (result.Value is not { } suggestion)
+            { ReplenishmentSummary.Text = ""; InventoryFeedback.Text = InventoryMessage(result.Status, "Sugerencia consultada."); return; }
+            ReplenishmentSummary.Text = $"Existencia {suggestion.OnHand:G29} {suggestion.StockUnit} · entrada compatible pendiente {suggestion.Incoming:G29} · posición {suggestion.Position:G29}. " +
+                (suggestion.RequiresReview ? "Hay partidas abiertas de versiones incompatibles. Revisa antes de comprar."
+                : $"Sugerencia {suggestion.PurchaseQuantity:G29} {suggestion.PurchaseUnit} · posición proyectada {suggestion.ProjectedStock:G29} {suggestion.StockUnit}.");
+            if (!suggestion.RequiresReview && suggestion.PurchaseQuantity > 0)
+                SourcingQuantity.Text = suggestion.PurchaseQuantity.ToString(culture);
+            InventoryFeedback.Text = "Sugerencia orientativa; no se creó orden.";
         });
     }
 }

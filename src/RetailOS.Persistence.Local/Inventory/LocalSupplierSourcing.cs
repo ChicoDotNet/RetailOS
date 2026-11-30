@@ -3,6 +3,7 @@ using RetailOS.Application.Catalog;
 using RetailOS.Application.Inventory;
 using RetailOS.Contracts.Inventory;
 using RetailOS.Domain.Catalog;
+using RetailOS.Domain.Purchasing;
 
 namespace RetailOS.Persistence.Local.Inventory;
 
@@ -82,5 +83,39 @@ public sealed class LocalSupplierSourcing(LocalStore store) : ISupplierSourcingR
             .Select(x => Info(x.Row, x.Name)).OrderBy(x => x.UnitCost).ThenBy(x => x.LeadDays).ThenBy(x => x.Id);
         return new(InventoryStatus.Success, eligible.GroupBy(x => x.SupplierId).Select(x => x.First())
             .OrderBy(x => x.UnitCost).ThenBy(x => x.LeadDays).ThenBy(x => x.SupplierId).ToArray());
+    }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<ReplenishmentSuggestion>> SuggestAsync(BranchScope scope, Guid productId,
+        decimal reorderPoint, decimal target, decimal purchaseIncrement, CancellationToken ct)
+    {
+        await using var db = store.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var product = await db.CatalogProducts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
+            x.Id == productId && x.Active, ct);
+        if (product is null) return new(InventoryStatus.NotFound, null);
+        if ((ProductKind)product.Kind != ProductKind.Stocked) return new(InventoryStatus.Invalid, null);
+        var factor = product.PurchaseFactor / product.StockFactor;
+        if (factor <= 0) return new(InventoryStatus.Invalid, null);
+        var warehouse = await db.Warehouses.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.IsDefault, ct);
+        var balance = warehouse is null ? null : await db.InventoryBalances.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.TenantId == scope.TenantId && x.BranchId == scope.BranchId && x.WarehouseId == warehouse.Id && x.ProductId == productId, ct);
+        var pending = await (from l in db.PurchaseOrderLines.AsNoTracking()
+                             join o in db.PurchaseOrders.AsNoTracking()
+                               on new { l.TenantId, l.BranchId, Id = l.OrderId } equals new { o.TenantId, o.BranchId, o.Id }
+                             where l.TenantId == scope.TenantId && l.BranchId == scope.BranchId && l.ProductId == productId &&
+                                (o.Status == (int)PurchaseOrderStatus.Open || o.Status == (int)PurchaseOrderStatus.PartiallyReceived)
+                             select l).ToListAsync(ct);
+        var remaining = pending.Where(x => x.OrderedQuantity > x.ReceivedQuantity).ToArray();
+        var incompatible = remaining.Any(x => x.ProductVersion != product.Version || x.PurchaseUnitSymbol != product.PurchaseSymbol ||
+            x.PurchaseFactorToStock != factor);
+        var incoming = remaining.Where(x => x.ProductVersion == product.Version && x.PurchaseUnitSymbol == product.PurchaseSymbol &&
+            x.PurchaseFactorToStock == factor).Sum(x => checked((x.OrderedQuantity - x.ReceivedQuantity) * factor));
+        var onHand = balance?.Quantity ?? 0m;
+        var position = checked(onHand + incoming);
+        var suggested = incompatible ? 0m : Replenishment.Suggest(position, reorderPoint, target, factor, purchaseIncrement);
+        return new(InventoryStatus.Success, new(onHand, incoming, position, suggested,
+            checked(position + suggested * factor), product.StockSymbol, product.PurchaseSymbol, incompatible));
     }
 }
