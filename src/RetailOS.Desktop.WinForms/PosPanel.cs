@@ -400,7 +400,17 @@ internal sealed class PosPanel : UserControl
         var service = checkoutBackend;
         return RunAsync(async () =>
         {
-            var result = await session.CheckoutCashAsync(service, received);
+            PosCheckoutResult result;
+            try { result = await session.CheckoutCashAsync(service, received); }
+            catch (Exception ex) when (branchClient is not null &&
+                (ex is HttpRequestException or TaskCanceledException or IOException))
+            {
+                var pending = session.PendingSaleId;
+                status.Text = pending is Guid saleId
+                    ? $"Resultado del cobro no confirmado. Folio completo: {saleId:D}. Consulta ese folio en Ventas de prueba. No crees otra venta."
+                    : "Servicio de sucursal inaccesible. No se conoce ningún folio enviado; verifica conexión antes de continuar.";
+                return;
+            }
             Apply(result.Workspace, "");
             status.Text = result.Checkout.Status switch
             {

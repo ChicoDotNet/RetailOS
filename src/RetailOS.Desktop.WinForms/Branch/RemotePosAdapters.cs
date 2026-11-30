@@ -43,16 +43,22 @@ internal interface IReceiptClient
 {
     /// <summary>Lists confirmed training receipts visible to the current client context.</summary>
     Task<IReadOnlyList<TrainingReceipt>> PendingAsync();
+    /// <summary>Finds a confirmed sale by its full ID within the current user and register.</summary>
+    Task<TrainingReceipt?> FindAsync(Guid saleId);
 }
 
 internal sealed class LocalReceiptClient(CheckoutService checkout, string token) : IReceiptClient
 {
     /// <inheritdoc/>
     public Task<IReadOnlyList<TrainingReceipt>> PendingAsync() => checkout.PendingAsync(token);
+    /// <inheritdoc/>
+    public Task<TrainingReceipt?> FindAsync(Guid saleId) => checkout.FindReceiptAsync(token, saleId);
 }
 
 internal sealed class RemoteReceiptClient(BranchServiceClient client) : IReceiptClient
 {
     /// <inheritdoc/>
     public Task<IReadOnlyList<TrainingReceipt>> PendingAsync() => client.PendingReceiptsAsync();
+    /// <inheritdoc/>
+    public Task<TrainingReceipt?> FindAsync(Guid saleId) => client.FindReceiptAsync(saleId);
 }

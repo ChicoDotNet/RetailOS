@@ -18,6 +18,8 @@ internal sealed class ReceiptHistoryDialog : Form
     private readonly CheckBox restock = new() { Text = "Toda la mercancía es apta para reingreso", AutoSize = true, Checked = false };
     private readonly Button refund = new() { Text = "Devolver venta completa", AutoSize = true };
     private readonly Button refresh = new() { Text = "Actualizar historial", AutoSize = true };
+    private readonly TextBox lookupId = new() { Width = 300, MaxLength = 36, AccessibleName = "Folio completo de la venta" };
+    private readonly Button lookup = new() { Text = "Consultar folio", AutoSize = true };
     private readonly Label feedback = new() { AutoSize = true, MaximumSize = new Size(780, 0), Text = "Consultando historial…" };
     private readonly Dictionary<Guid, TrainingRefundReceipt> confirmed = new();
     private RefundCommand? pending;
@@ -40,9 +42,10 @@ internal sealed class ReceiptHistoryDialog : Form
         MinimumSize = new Size(730, 520);
         Size = new Size(950, 580);
         Font = new Font("Segoe UI", 10);
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(14) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(14) };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -53,11 +56,13 @@ internal sealed class ReceiptHistoryDialog : Form
         split.Controls.Add(sales, 0, 0); split.Controls.Add(details, 1, 0);
         root.Controls.Add(split, 0, 1);
         root.Controls.Add(Row(refresh, new Label { Text = "Motivo", AutoSize = true }, reason), 0, 2);
-        root.Controls.Add(Row(restock, refund), 0, 3);
-        root.Controls.Add(feedback, 0, 4);
+        root.Controls.Add(Row(new Label { Text = "Folio de venta", AutoSize = true }, lookupId, lookup), 0, 3);
+        root.Controls.Add(Row(restock, refund), 0, 4);
+        root.Controls.Add(feedback, 0, 5);
         Controls.Add(root);
         sales.SelectedIndexChanged += (_, _) => RenderSelection();
         refresh.Click += async (_, _) => await RunAsync(RefreshAsync);
+        lookup.Click += async (_, _) => await RunAsync(LookupAsync);
         refund.Click += async (_, _) => await RefundAsync();
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
         Shown += async (_, _) => await RunAsync(RefreshAsync);
@@ -74,7 +79,7 @@ internal sealed class ReceiptHistoryDialog : Form
     private TrainingReceipt? Selected => (sales.SelectedItem as SaleChoice)?.Receipt;
     private void SetControls()
     {
-        refresh.Enabled = !busy; sales.Enabled = !busy && loaded;
+        refresh.Enabled = lookup.Enabled = lookupId.Enabled = !busy; sales.Enabled = !busy && loaded;
         var selected = Selected;
         var allow = !busy && loaded && refunds is not null && selected is not null && !confirmed.ContainsKey(selected.SaleId);
         refund.Enabled = reason.Enabled = restock.Enabled = allow;
@@ -111,6 +116,23 @@ internal sealed class ReceiptHistoryDialog : Form
         feedback.Text = refunds is null ? "Solo consulta. Se requiere un usuario autorizado para devolver." :
             $"{list.Count} ventas consultadas. Las devoluciones requieren el turno original abierto.";
     }
+    private async Task LookupAsync()
+    {
+        if (!Guid.TryParse(lookupId.Text.Trim(), out var id) || id == Guid.Empty)
+        { feedback.Text = "Escribe el folio completo (GUID) mostrado por la caja."; return; }
+        var receipt = await checkout.FindAsync(id);
+        if (receipt is null)
+        { feedback.Text = "No hay una venta confirmada con ese folio para este usuario y caja."; return; }
+        var choices = (sales.DataSource as SaleChoice[] ?? []).ToList();
+        if (!choices.Any(x => x.Receipt.SaleId == id))
+            choices.Insert(0, new SaleChoice(receipt, $"{receipt.AtUtc.LocalDateTime:g} · {receipt.SaleId.ToString("N")[..8]} · {Money(receipt.Total)} · RECUPERADA"));
+        sales.DataSource = choices.ToArray();
+        sales.SelectedItem = choices.Single(x => x.Receipt.SaleId == id);
+        loaded = true;
+        RenderSelection();
+        feedback.Text = "Cobro confirmado en el servidor. No lo repitas: este folio ya está registrado.";
+    }
+
     private void RenderSelection()
     {
         if (Selected is not { } sale) { details.Clear(); SetControls(); return; }
