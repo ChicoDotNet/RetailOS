@@ -53,3 +53,6 @@ Estado: I12 abierta, PR #32 con P4/P5. Avance: regresión P4 corregida y CI verd
 
 ## Evidencia CI de cierre de turno
 Codec P5a (97cc7c8): success en 46363068372 y 46363062066. Caché P5b (67f79fc): success en 46363137654 y 46363128974. P5a/b validados por CI; P5c/d pendientes del gate nuevo, 46363373726 y 46363600047 en curso al consultar. 4/7 criterios P5 implementados, 2/7 con CI observado, 3/7 aún sin implementar; no equiparar CI a aceptación final. PR #32 abierto, no main.
+
+## Cierre posterior
+PR #32 final d51cf88 CI 46363662297 y 46363656953 success; integrado squash 06c4ba4, CI dev 46364272795 success. P5a–d validados por CI, no QA de instalación. Continuación: [I12-plugin-consumption.md](I12-plugin-consumption.md).
