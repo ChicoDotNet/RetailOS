@@ -121,7 +121,7 @@ public sealed partial class MainWindow
     private async void IndustryBatch_Click(object sender, RoutedEventArgs args)
     {
         if (!catalogCanEdit || catalogBusy) return;
-        await RunCatalogAsync(async (_, token) =>
+        await RunCatalogAsync(async (catalogService, token) =>
         {
             var service = await OpenIndustryAsync();
             var result = await Task.Run(() => service.ReadAsync(token));
