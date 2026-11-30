@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         SourcingList.ItemsSource = null; SourcingSupplier.ItemsSource = null;
         SourcingSku.Text = SourcingReference.Text = SourcingCost.Text = SourcingFrom.Text = SourcingUntil.Text = SourcingDate.Text = "";
         SourcingMinimum.Text = SourcingQuantity.Text = "1"; SourcingLeadDays.Text = "0";
-        SourcingSummary.Text = "";
+        SourcingSummary.Text = ""; SourcingWithdrawalReason.Text = "";
         ReplenishmentSummary.Text = ""; ReorderPointInput.Text = TargetStockInput.Text = ""; PurchaseIncrementInput.Text = "1";
     }
 
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
             var result = await Task.Run(() => source.ListAsync(token, product.Product.Id));
             if (token != sessionToken) return;
             SourcingList.ItemsSource = result.Value?.Select(x => new OfferDisplay(x,
-                $"{x.SupplierName} · {x.Reference} · {x.UnitCost.ToString("C2", culture)}/{x.PurchaseUnit} · mínimo {x.MinimumQuantity:G29} · {x.ValidFrom:yyyy-MM-dd}–{x.ValidUntil:yyyy-MM-dd} · v{x.ProductVersion}")).ToArray();
+                $"{x.SupplierName} · {x.Reference} · {x.UnitCost.ToString("C2", culture)}/{x.PurchaseUnit} · mínimo {x.MinimumQuantity:G29} · {x.ValidFrom:yyyy-MM-dd}–{x.ValidUntil:yyyy-MM-dd} · v{x.ProductVersion}" + (x.WithdrawnAtUtc is null ? "" : $" · RETIRADA: {x.WithdrawalReason}"))).ToArray();
             SourcingSummary.Text = "Historial (incluye vencidas y versiones previas); compara nuevamente antes de preparar una partida.";
             InventoryFeedback.Text = InventoryMessage(result.Status, "Historial consultado.");
         });
@@ -148,6 +148,27 @@ public sealed partial class MainWindow
             if (!suggestion.RequiresReview && suggestion.PurchaseQuantity > 0)
                 SourcingQuantity.Text = suggestion.PurchaseQuantity.ToString(culture);
             InventoryFeedback.Text = "Sugerencia orientativa; no se creó orden.";
+        });
+    }
+
+    private async void SourcingWithdraw_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || SourcingList.SelectedItem is not OfferDisplay selected ||
+            selected.Offer.WithdrawnAtUtc is not null || string.IsNullOrWhiteSpace(SourcingWithdrawalReason.Text))
+        { InventoryFeedback.Text = "Selecciona una cotización no retirada e indica el motivo."; return; }
+        var reason = SourcingWithdrawalReason.Text.Trim();
+        await RunInventoryAsync(async (service, token) =>
+        {
+            if (sourcing is not { } source) return;
+            var result = await Task.Run(() => source.WithdrawAsync(token, selected.Offer.Id, reason));
+            if (token != sessionToken) return;
+            if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
+            {
+                SourcingWithdrawalReason.Text = "";
+                SourcingList.ItemsSource = null;
+                SourcingSummary.Text = "Cotización retirada; consulta nuevamente el historial o compara ofertas.";
+            }
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Cotización retirada con historial conservado.");
         });
     }
 }

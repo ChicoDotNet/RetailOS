@@ -181,6 +181,8 @@
          <TextBlock x:Name="SourcingSummary" TextWrapping="Wrap"/>
          <ListView x:Name="SourcingList" MaxHeight="240" DisplayMemberPath="Label" AutomationProperties.Name="Cotizaciones de proveedores"/>
          <Button Content="Preparar partida con cotización seleccionada" Click="SourcingPrepare_Click"/>
+         <TextBox x:Name="SourcingWithdrawalReason" Header="Motivo para retirar la cotización seleccionada" MaxLength="250"/>
+         <Button Content="Retirar cotización seleccionada" Click="SourcingWithdraw_Click"/>
          <TextBlock Text="Sugerencia de reabastecimiento" FontWeight="SemiBold"/>
          <TextBlock Text="Usa el SKU anterior. Los niveles son unidades de almacén y el incremento es unidad de compra. No estima demanda automáticamente." TextWrapping="Wrap"/>
          <TextBox x:Name="ReorderPointInput" Header="Punto de pedido (almacén)" InputScope="Number"/>

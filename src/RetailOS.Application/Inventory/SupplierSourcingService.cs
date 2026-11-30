@@ -9,7 +9,8 @@ public sealed record SupplierOfferDraft(Guid Id, Guid ProductId, int ProductVers
     decimal UnitCost, decimal MinimumQuantity, DateOnly ValidFrom, DateOnly ValidUntil, int LeadDays);
 public sealed record SupplierOfferInfo(Guid Id, Guid ProductId, int ProductVersion, Guid SupplierId, string SupplierName,
     string Reference, decimal UnitCost, decimal MinimumQuantity, DateOnly ValidFrom, DateOnly ValidUntil,
-    int LeadDays, string PurchaseUnit, decimal PurchaseFactorToStock)
+    int LeadDays, string PurchaseUnit, decimal PurchaseFactorToStock,
+    string? WithdrawalReason = null, Guid? WithdrawnBy = null, DateTimeOffset? WithdrawnAtUtc = null)
 {
     public decimal CostPerStockUnit => UnitCost / PurchaseFactorToStock;
 }
@@ -20,6 +21,8 @@ public interface ISupplierSourcingRepository
 {
     /// <summary>Records one immutable supplier offer for the authorized branch, with idempotent replay.</summary>
     Task<InventoryResult<SupplierOfferInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierOfferDraft draft, CancellationToken ct);
+    /// <summary>Withdraws an existing offer with an audit reason, never deleting historical quotation data.</summary>
+    Task<InventoryResult<SupplierOfferInfo>> WithdrawAsync(CatalogActor actor, BranchScope scope, Guid offerId, string reason, CancellationToken ct);
     /// <summary>Lists offers for a product, including historical and incompatible offers, in the authorized branch.</summary>
     Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> ListAsync(BranchScope scope, Guid productId, CancellationToken ct);
     /// <summary>Calculates a stock-position suggestion using the current branch's open purchase orders and stock.</summary>
@@ -75,5 +78,15 @@ public sealed class SupplierSourcingService(ILocalIdentity identity, ISupplierSo
             return new(InventoryStatus.Invalid, null);
         try { return await repository.SuggestAsync(s.Installation.Scope, productId, reorderPoint, target, purchaseIncrement, ct); }
         catch (OverflowException) { return new(InventoryStatus.Invalid, null); }
+    }
+
+    /// <summary>Withdraws a quote in the authorized branch, excluding it from future comparisons while preserving history.</summary>
+    public async Task<InventoryResult<SupplierOfferInfo>> WithdrawAsync(string token, Guid offerId, string reason, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (offerId == Guid.Empty || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 250 || reason.Any(char.IsControl))
+            return new(InventoryStatus.Invalid, null);
+        return await repository.WithdrawAsync(new(s.Installation.Scope.TenantId, s.UserId), s.Installation.Scope, offerId, reason.Trim(), ct);
     }
 }

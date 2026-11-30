@@ -36,4 +36,7 @@ internal sealed class SupplierOfferRow
     public decimal PurchaseFactorToStock { get; set; }
     public Guid RecordedBy { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
+    public string? WithdrawalReason { get; set; }
+    public Guid? WithdrawnBy { get; set; }
+    public DateTimeOffset? WithdrawnAtUtc { get; set; }
 }

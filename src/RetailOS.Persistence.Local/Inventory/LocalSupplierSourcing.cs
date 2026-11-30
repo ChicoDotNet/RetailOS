@@ -14,7 +14,7 @@ public sealed class LocalSupplierSourcing(LocalStore store) : ISupplierSourcingR
         db.Set<SupplierOfferRow>().Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId);
     private static SupplierOfferInfo Info(SupplierOfferRow r, string name) =>
         new(r.Id, r.ProductId, r.ProductVersion, r.SupplierId, name, r.Reference, r.UnitCost, r.MinimumQuantity,
-            r.ValidFrom, r.ValidUntil, r.LeadDays, r.PurchaseUnit, r.PurchaseFactorToStock);
+            r.ValidFrom, r.ValidUntil, r.LeadDays, r.PurchaseUnit, r.PurchaseFactorToStock, r.WithdrawalReason, r.WithdrawnBy, r.WithdrawnAtUtc);
 
     /// <inheritdoc/>
     public async Task<InventoryResult<SupplierOfferInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierOfferDraft draft, CancellationToken ct)
@@ -77,7 +77,7 @@ public sealed class LocalSupplierSourcing(LocalStore store) : ISupplierSourcingR
         var rows = await (from r in Scoped(db, scope).AsNoTracking()
                           join s in db.Suppliers.AsNoTracking() on new { r.TenantId, Id = r.SupplierId } equals new { s.TenantId, s.Id }
                           where r.ProductId == productId && r.ProductVersion == product.Version && s.Active &&
-                              r.ValidFrom <= date && r.ValidUntil >= date
+                              r.ValidFrom <= date && r.ValidUntil >= date && r.WithdrawnAtUtc == null
                           select new { Row = r, s.Name }).ToListAsync(ct);
         var eligible = rows.Where(x => x.Row.MinimumQuantity <= quantity)
             .Select(x => Info(x.Row, x.Name)).OrderBy(x => x.UnitCost).ThenBy(x => x.LeadDays).ThenBy(x => x.Id);
@@ -117,5 +117,26 @@ public sealed class LocalSupplierSourcing(LocalStore store) : ISupplierSourcingR
         var suggested = incompatible ? 0m : Replenishment.Suggest(position, reorderPoint, target, factor, purchaseIncrement);
         return new(InventoryStatus.Success, new(onHand, incoming, position, suggested,
             checked(position + suggested * factor), product.StockSymbol, product.PurchaseSymbol, incompatible));
+    }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<SupplierOfferInfo>> WithdrawAsync(CatalogActor actor, BranchScope scope, Guid offerId, string reason, CancellationToken ct)
+    {
+        if (actor.TenantId != scope.TenantId || actor.UserId == Guid.Empty || scope.TenantId == Guid.Empty ||
+            scope.BranchId == Guid.Empty || scope.DeviceId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        await using var db = store.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var row = await Scoped(db, scope).SingleOrDefaultAsync(x => x.Id == offerId, ct);
+        if (row is null) return new(InventoryStatus.NotFound, null);
+        var name = await db.Suppliers.Where(x => x.TenantId == scope.TenantId && x.Id == row.SupplierId).Select(x => x.Name).SingleAsync(ct);
+        if (row.WithdrawnAtUtc is not null)
+            return row.WithdrawnBy == actor.UserId && row.WithdrawalReason == reason
+                ? new(InventoryStatus.AlreadyRecorded, Info(row, name)) : new(InventoryStatus.Conflict, null);
+        row.WithdrawalReason = reason;
+        row.WithdrawnBy = actor.UserId;
+        row.WithdrawnAtUtc = DateTimeOffset.UtcNow;
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateException) { return new(InventoryStatus.Conflict, null); }
+        return new(InventoryStatus.Success, Info(row, name));
     }
 }
