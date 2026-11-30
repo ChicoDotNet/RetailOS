@@ -207,4 +207,44 @@ public sealed class LocalCheckoutTests
         Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
         Assert.AreEqual(2, (await store.GetPendingAsync(s.Installation.Scope)).Count);
     }
+    [TestMethod]
+    public async Task MixedPaymentPersistsReferencesAndOnlyCashEntersDrawer()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 500);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var cmd = new CheckoutCommand(cart.Id, cart.ListId, cart.Lines, 100m,
+            [new(TenderKind.Card, 100m, "TEST-001"), new(TenderKind.Cash, 100m)]);
+        var result = await checkout.CommitAsync(s.Token, cmd);
+        Assert.AreEqual(CheckoutStatus.Success, result.Status);
+        Assert.AreEqual(65m, result.Receipt!.Change);
+        Assert.AreEqual(2, result.Receipt.Tenders!.Count);
+        Assert.AreEqual(535m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(CheckoutStatus.AlreadyRecorded, (await checkout.CommitAsync(s.Token, cmd)).Status);
+        var duplicate = cmd with { SaleId = Guid.NewGuid(), Tenders = [new(TenderKind.Transfer, 100, "test-001"), new(TenderKind.Cash, 100)] };
+        Assert.AreEqual(CheckoutStatus.ReferenceAlreadyUsed, (await checkout.CommitAsync(s.Token, duplicate)).Status);
+        var refunds = new RefundService(identity, new LocalRefunds(store));
+        Assert.AreEqual(RefundStatus.UnsupportedPayment, (await refunds.CommitAsync(s.Token,
+            new(Guid.NewGuid(), cmd.SaleId, "Prueba", true))).Status);
+        Assert.AreEqual(535m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(1.25m, (await inv.GetStockAsync(s.Token, p.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await checkout.PendingAsync(s.Token)).Count);
+    }
+
+    [TestMethod]
+    public async Task ElectronicPaymentRejectsRealReferencesAndMismatchAndAllowsZeroCash()
+    {
+        var (identity, store, s, inv, shifts, p, cart) = await Setup();
+        await shifts.OpenAsync(s.Token, Guid.NewGuid(), 500);
+        var checkout = new CheckoutService(identity, new LocalCheckout(store));
+        var cmd = new CheckoutCommand(cart.Id, cart.ListId, cart.Lines, 0m,
+            [new(TenderKind.Transfer, 135m, "TEST-TRANSFER-01")]);
+        Assert.AreEqual(CheckoutStatus.Invalid, (await checkout.CommitAsync(s.Token, cmd with { CashReceived = 1m })).Status);
+        Assert.AreEqual(CheckoutStatus.Invalid, (await checkout.CommitAsync(s.Token, cmd with { Tenders = [new(TenderKind.Card, 135, "4111111111111111")] })).Status);
+        Assert.AreEqual(CheckoutStatus.Invalid, (await checkout.CommitAsync(s.Token, cmd with { Tenders = [new(TenderKind.Transfer, 136, "TEST-OVER")] })).Status);
+        Assert.AreEqual(CheckoutStatus.Success, (await checkout.CommitAsync(s.Token, cmd)).Status);
+        Assert.AreEqual(500m, (await shifts.CurrentAsync(s.Token)).Value!.Expected);
+        Assert.AreEqual(0m, (await checkout.PendingAsync(s.Token)).Single().Change);
+    }
 }
