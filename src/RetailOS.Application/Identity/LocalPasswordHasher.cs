@@ -13,6 +13,7 @@ public sealed class LocalPasswordHasher
         IterationCount = 220_000
     }));
 
+    /// <summary>Creates a password hash for local credential storage.</summary>
     public string Hash(string password)
     {
         ArgumentNullException.ThrowIfNull(password);
@@ -21,6 +22,7 @@ public sealed class LocalPasswordHasher
         return hasher.HashPassword(Context, password);
     }
 
+    /// <summary>Checks a password against an encoded hash.</summary>
     public bool Verify(string? encodedHash, string? password)
     {
         if (string.IsNullOrWhiteSpace(encodedHash) || encodedHash.Length > 512

@@ -5,6 +5,7 @@ public sealed record IdentityNotice(IdentityNoticeKind Kind, string Title, strin
 
 public static class IdentityFeedback
 {
+    /// <summary>Maps a login outcome to a user-facing notice without disclosing credentials.</summary>
     public static IdentityNotice Login(LoginStatus status, bool authorized) => status switch
     {
         LoginStatus.Success when authorized => new(IdentityNoticeKind.Success, "Sesión iniciada", "Credenciales y permisos locales verificados."),
@@ -14,6 +15,7 @@ public static class IdentityFeedback
         _ => new(IdentityNoticeKind.Warning, "No se pudo iniciar sesión", "Revisa el usuario y la contraseña.")
     };
 
+    /// <summary>Maps provisioning and persistence outcomes to a user-facing notice.</summary>
     public static IdentityNotice Provision(bool created, bool persisted) => (created, persisted) switch
     {
         (true, true) => new(IdentityNoticeKind.Success, "Sucursal configurada", "Configuración confirmada en SQLite. Inicia sesión con tu contraseña."),
@@ -21,6 +23,7 @@ public static class IdentityFeedback
         _ => new(IdentityNoticeKind.Error, "Configuración no confirmada", "No se encontró la instalación persistida. Reintenta la conexión local; no borres la base de datos.")
     };
 
+    /// <summary>Maps a validation exception to safe user-facing feedback.</summary>
     public static IdentityNotice Validation(ArgumentException exception) =>
         new(IdentityNoticeKind.Warning, "Datos no válidos", exception.ParamName?.ToLowerInvariant() switch
         {

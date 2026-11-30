@@ -10,6 +10,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
 {
     private static CatalogActor Actor(AuthenticatedSession session) => new(session.Installation.Scope.TenantId, session.UserId);
 
+    /// <summary>Creates a supplier in the authorized tenant.</summary>
     public async Task<InventoryResult<SupplierInfo>> CreateSupplierAsync(string token, SupplierDraft draft, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
@@ -19,6 +20,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
         catch (ArgumentException) { return new(InventoryStatus.Invalid, null); }
     }
 
+    /// <summary>Lists active suppliers for the tenant.</summary>
     public async Task<InventoryResult<IReadOnlyList<SupplierInfo>>> ListSuppliersAsync(string token, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
@@ -26,6 +28,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
             : new(InventoryStatus.Success, await repository.ListSuppliersAsync(session.Installation.Scope.TenantId, ct));
     }
 
+    /// <summary>Creates a purchase order for the authorized branch with validated product versions.</summary>
     public async Task<InventoryResult<PurchaseOrderInfo>> CreateOrderAsync(string token, PurchaseOrderDraft draft, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
@@ -38,6 +41,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
     }
 
+    /// <summary>Lists purchase orders in the branch.</summary>
     public async Task<InventoryResult<IReadOnlyList<PurchaseOrderInfo>>> ListOrdersAsync(string token, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
@@ -45,6 +49,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
             : new(InventoryStatus.Success, await repository.ListOrdersAsync(session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, ct));
     }
 
+    /// <summary>Records a purchase receipt and corresponding stock movements, using the receipt identifier to prevent duplication.</summary>
     public async Task<InventoryResult<PurchaseOrderInfo>> ReceiveAsync(string token, ReceiptCommand command, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
@@ -58,6 +63,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
     }
 
+    /// <summary>Records an authorized opening or adjustment movement without allowing negative stock.</summary>
     public async Task<InventoryResult<StockInfo>> AdjustAsync(string token, StockAdjustmentDraft draft, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.RecordInventory, ct);
@@ -71,6 +77,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
         catch (Exception ex) when (ex is ArgumentException or OverflowException) { return new(InventoryStatus.Invalid, null); }
     }
 
+    /// <summary>Retrieves the stock balance of a product in the branch.</summary>
     public async Task<InventoryResult<StockInfo>> GetStockAsync(string token, Guid productId, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.RecordInventory, ct);
@@ -78,6 +85,7 @@ public sealed class InventoryPurchasingService(ILocalIdentity identity, IInvento
             : await repository.GetStockAsync(session.Installation.Scope.TenantId, session.Installation.Scope.BranchId, productId, ct);
     }
 
+    /// <summary>Retrieves a bounded list of stock ledger movements for the product.</summary>
     public async Task<InventoryResult<IReadOnlyList<StockMovementInfo>>> GetLedgerAsync(string token, Guid productId, int limit = 100, CancellationToken ct = default)
     {
         var session = await identity.AuthorizeAsync(token, LocalPermission.RecordInventory, ct);

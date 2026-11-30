@@ -5,11 +5,13 @@ namespace RetailOS.Application.Hardware;
 
 public interface IPrinterTransport
 {
+    /// <summary>Writes raw diagnostic bytes to the printer transport.</summary>
     Task WriteAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default);
 }
 
 public static class PrinterDiagnostics
 {
+    /// <summary>Builds the diagnostic printer payload for the specified station and paper width.</summary>
     public static byte[] Build(string station, int columns = 32)
     {
         if (columns is not (32 or 48)) throw new ArgumentOutOfRangeException(nameof(columns));
@@ -31,6 +33,7 @@ public static class PrinterDiagnostics
         return new byte[] { 0x1B, 0x40 }.Concat(Encoding.ASCII.GetBytes(string.Join("\n", lines) + "\n\n")).ToArray();
     }
 
+    /// <summary>Sends the diagnostic receipt to the supplied printer transport.</summary>
     public static Task PrintAsync(IPrinterTransport transport, string station, int columns = 32, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(transport);

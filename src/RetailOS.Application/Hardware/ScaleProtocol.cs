@@ -10,6 +10,7 @@ public sealed record ScaleFrame(ScaleStatus Status, decimal? Kilograms);
 public static class ScaleProtocol
 {
     private static readonly Regex Frame = new(@"\A(ST|US|OL),(NT|GS),\+([0-9]{1,9}(?:\.[0-9]{1,6})?)(kg|g)\z", RegexOptions.CultureInvariant);
+    /// <summary>Parses a scale frame and reports whether it contains a valid weight.</summary>
     public static ScaleFrame Parse(string? frame)
     {
         if (string.IsNullOrWhiteSpace(frame) || frame.Length > 64) return new(ScaleStatus.Invalid, null);
@@ -31,6 +32,7 @@ public sealed class ScaleCapture
     private readonly object gate = new();
     private decimal? weight;
     private long timestamp;
+    /// <summary>Initializes scale capture with capacity, clock and maximum reading age.</summary>
     public ScaleCapture(decimal capacityKg, TimeProvider? clock = null, TimeSpan? maxAge = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacityKg);
@@ -41,6 +43,7 @@ public sealed class ScaleCapture
             throw new ArgumentOutOfRangeException(nameof(maxAge));
     }
 
+    /// <summary>Processes a scale frame and updates the latest eligible reading.</summary>
     public ScaleFrame Observe(string? frame)
     {
         lock (gate)
@@ -54,6 +57,7 @@ public sealed class ScaleCapture
         }
     }
 
+    /// <summary>Returns a stable, fresh weight or null when no eligible reading exists.</summary>
     public decimal? ReadStableWeight()
     {
         lock (gate)

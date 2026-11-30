@@ -12,6 +12,7 @@ public sealed record CsvPreview(IReadOnlyList<CsvProductRow> Rows, IReadOnlyList
 }
 public static class CatalogCsv
 {
+    /// <summary>Parses and validates a CSV draft without writing any products or prices.</summary>
     public static CsvPreview Preview(string text)
     {
         var rows = new List<CsvProductRow>();
