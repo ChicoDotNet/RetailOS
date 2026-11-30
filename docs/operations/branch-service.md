@@ -1,0 +1,61 @@
+# RetailOS Branch Service — operación de prueba
+
+## Estado
+Candidato I13e/f para pruebas sintéticas. No es release de producción, no configura automáticamente certificado, firewall, Windows Service, DNS ni clientes POS remotos.
+
+## Arranque seguro
+Loopback de desarrollo:
+```powershell
+$env:RETAILOS_BRANCH_BIND = 'http://127.0.0.1:5187'
+dotnet run --project src/RetailOS.BranchService -c Release
+```
+Usa `%LOCALAPPDATA%\RetailOS\Data` salvo `RETAILOS_DATA_ROOT`. No apuntar varias máquinas a una carpeta SQLite compartida.
+
+LAN requiere explícitamente HTTPS:
+```powershell
+$env:RETAILOS_BRANCH_ALLOW_LAN = 'true'
+$env:RETAILOS_BRANCH_BIND = 'https://0.0.0.0:7443'
+# Configura el certificado Kestrel por un canal de administración autorizado.
+dotnet run --project src/RetailOS.BranchService -c Release
+```
+El proceso debe fallar si se intenta HTTP fuera de loopback. No usar `0.0.0.0` sin certificado confiable y reglas de firewall limitadas a la LAN prevista.
+
+## Enrolamiento
+1. En el host, propietario crea la caja en WinUI.
+2. Propietario genera código temporal en Configuración > Terminales MultiCaja. TTL 10 min y un uso.
+3. Terminal remota envía el código a `POST /api/v1/pair/redeem`; recibe TerminalId/Secret una sola vez.
+4. El cliente deberá proteger el secreto con DPAPI/Credential Manager; esta UI cliente todavía no está implementada.
+5. Login manda credencial de terminal en headers y usuario/contraseña en body. El token de usuario queda ligado a la caja del terminal.
+6. Propietario puede revocar la terminal; requests posteriores fallan aun con token de usuario anterior.
+
+Headers de terminal:
+```text
+X-RetailOS-Terminal-Id: <guid>
+X-RetailOS-Terminal-Secret: <64 hex>
+Authorization: Bearer <user-session-token>
+```
+No registrar, copiar a tickets ni enviar estos valores a soporte.
+
+## Endpoints v1 candidatos
+- `GET /health`: sin identidad comercial.
+- `POST /api/v1/pair/redeem`: pairing, rate limited.
+- `POST /api/v1/session/login`: terminal + usuario, rate limited.
+- `GET /api/v1/catalog/search`
+- `GET /api/v1/prices/lists`
+- `GET /api/v1/prices/quote`
+- `GET/POST /api/v1/shifts/*`
+- `POST /api/v1/checkout`
+- `GET /api/v1/receipts/pending`
+
+Los endpoints de negocio requieren terminal y token de usuario coincidentes. Las respuestas y contratos siguen siendo de entrenamiento.
+
+## Build y pruebas
+```powershell
+pwsh -File scripts/verify.ps1
+pwsh -File scripts/test-branch-service.ps1
+pwsh -File scripts/stage-branch-service.ps1 -Version 0.1.0.0
+```
+El staging produce un servidor win-x64 self-contained e inventario SHA-256; rechaza DB y material de claves. No instala servicio ni abre puertos.
+
+## QA LAN pendiente
+Dos equipos Windows en la misma LAN, certificado confiable por ambos, firewall acotado, pairing y revocación, dos usuarios/cajas, ventas concurrentes sintéticas, corte independiente, caída antes/durante/después de checkout, reinicio servidor, expiración/relogin, backup consistente y operación sin Internet. Registrar SHA, versión Windows, red y resultados. No realizar ventas reales.

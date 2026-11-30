@@ -28,3 +28,8 @@ Inicio 11/48 principales, I12 abierta, P5 5/7 validados, I13 sin código especí
 
 ## Evidencia de cierre del turno
 PR [#34](https://github.com/ChicoDotNet/RetailOS/pull/34) abierto. Rama inicial: registro/sesión efc3eeb CI 46365784501 success; UI y venta secuencial de dos cajas 5aefbe4 CI 46365878713 success. I13b/c con evidencia CI en rama inicial; I13a registro validado pero replay de migración v1 pendiente de CI, I13d consulta pendiente de CI. 4/6 implementados, 2/6 criterios completos con CI observado en rama inicial (no aceptación); regresión combinada y HEAD final pendientes. No integrar rama inicial; continuar exclusivamente desde PR #34. No servicio LAN ni venta real.
+
+## I13e/f — avance servidor de sucursal
+PR #34 final 7567abd CI 46366334949/46366328737 success; integrado dev b30bb59. I13a–d quedan validados por CI integrado a feature; aceptación física pendiente.
+Rama siguiente `features/i13-branch-service`: identity schema v3 y terminal enrollment, BranchAccessService, API ASP.NET Core mínima, administración WinUI, smoke de proceso, staging self-contained y prueba concurrente de stock. Tests iniciales se escribieron antes de implementación; fallos históricos 38ca2d2/50125ef/7012641 se atribuyen respectivamente a RED/replay sintético y API de rate limiter; correcciones a437e55 y 5763bf6. CI de HEAD pendiente al redactar.
+I13e se considera implementado en código cuando compila/regresa: servidor local con endpoints de catálogo/precio/caja/cobro y doble identidad. I13f permanece parcial: enrolamiento/revocación servidor y prueba concurrente en código, pero falta cliente remoto protegido, LAN real, reconexión y caída/recovery. No cerrar I13 principal hasta esos criterios y QA.

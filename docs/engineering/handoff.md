@@ -9,13 +9,13 @@ Actualización: 29/30 noviembre 2026 (México/UTC). Este archivo es una bitácor
 4. Escribir pruebas y XML junto con comportamiento nuevo; actualizar este archivo y la documentación de iteración en el mismo turno. Registrar resultados observados, no estimaciones de PASS.
 
 ## Estado comprobado
-- ChicoDotNet/RetailOS, .NET SDK 11.0.100, WinUI + WinForms, SQLite local. dev 7224958 squash PR #33; candidato 341292d CI 46365284950/46365278227 success, CI dev 46365918771 pendiente al redactar. P5a–e validados; P5f/g parciales, no infraestructura ni firma/QA física.
-- I13 rama activa features/i13-multicaja-integration desde 7224958; 57ceb78 registro/selección y venta, 4202ed5 migración y consulta consolidada. CI en curso. Rama inicial features/i13-multicaja quedó como evidencia, no usar para continuar. Consultar PR por rama y HEAD.
-- Cajas lógicas en una instalación local: identidad v2 conserva CAJA-01 GUID anterior; propietario registra, POS autentica a caja, turnos/recibos separados, stock compartido, ViewReports consulta. No servicio LAN, enrolamiento físico ni exclusividad distribuida; no compartir SQLite por red.
-- Iteración vigente docs/iterations/I13-multicaja.md; pendientes I12 en I12-plugin-consumption.md. XML gate activo. No main, ventas reales, hosting ni QA físico.
+- RetailOS .NET 11, WinUI + WinForms, SQLite offline-first. PR #34 final 7567abd CI 46366334949/46366328737 success; integrado dev b30bb59. I13a–d validados por CI, QA físico pendiente.
+- Rama activa features/i13-branch-service desde b30bb59. Schema identidad v3: pairing y terminales; BranchAccessService liga terminal+usuario a caja; RetailOS.BranchService API LAN interna; WinUI genera/revoca pairing; smoke/staging y prueba concurrente agregados. HEAD actual consultar remoto/PR; CI en curso al redactar.
+- Branch Service: HTTP solo loopback por defecto; LAN exige opt-in + HTTPS. No configura cert/firewall/servicio. No cliente POS remoto ni almacenamiento DPAPI todavía. Nunca compartir SQLite por red. API sigue entrenamiento.
+- I12 sigue abierta por P5f/g, catálogo/GTIN y aceptación piloto. I13e candidato; I13f parcial. XML gate activo. No main ni ventas reales.
 
 ## Medición por turno
-Inicio: 11/48 principales (22.92%), 37 por cerrar; I12 abierta, I13 por iniciar, P5 5/7. Cierre: 11/48, 37 por cerrar, I12/I13 abiertas, 35 posteriores; I13 4/6 criterios con código, CI pendiente, delta +4 candidatos y 0 principales. P5 permanece 5/7, PR #33 integrado. No equiparar criterio a esfuerzo ni aceptación.
+Inicio: 11/48 principales, 37 por cerrar; I12/I13 abiertas, I13a–d 4/6 implementados con CI final del PR #34 pendiente al inicio. Durante turno: PR #34 confirmado verde e integrado; I13e implementado candidato y I13f ampliado parcialmente (pairing/revocación + concurrencia). Cierre definitivo depende de CI del HEAD; no sumar I13 al numerador hasta LAN/cliente/QA.
 
 ## Decisiones vigentes del propietario
 POS local y 70 plugins comerciales gratuitos. Nube opcional monetizada: respaldos, inteligencia comercial y automatización, multisucursal y pedidos propios. Marketplace multicomercio, pago dividido y red de reparto diferidos. Instalar mediante ClickOnce y distribuir plugins de datos independientemente, sin sobrescribir inventario ni precios. Avanzar múltiples incrementos por turno, CI incremental sin esperar cada ejecución; conservar gates y corregir regresiones observadas. Documentación siempre actualizada y comentarios XML de métodos públicos.
@@ -23,16 +23,16 @@ POS local y 70 plugins comerciales gratuitos. Nube opcional monetizada: respaldo
 ## Orden de trabajo recomendado
 | Orden | Resultado verificable |
 |---|---|
-| 1 | Revisar HEAD/CI de I13, corregir y squash según gates. |
-| 2 | I13e/f servicio local autenticado, enrolamiento de terminal, concurrencia y recuperación; no SQLite en red. |
-| 3 | En paralelo P5f/g confianza/rotación/recuperación, certificado, hosting y ClickOnce clean Windows QA. |
-| 4 | P6b GTIN autorizados, variantes; aceptación piloto I12. |
-| 5 | I14 compras avanzadas, I15 kárdex, I16 caducidad, I17 despiece; luego roadmap. Marketplace multicomercio diferido. |
+| 1 | Revisar CI HEAD I13 branch service; corregir build/concurrencia/smoke y squash a dev. |
+| 2 | I13f cliente POS remoto: credencial protegida Windows, pairing UI cliente, consumo HTTP sin SQLite, reconexión y timeout/retry seguro. |
+| 3 | QA LAN real con HTTPS/certificado confiable, dos equipos, concurrencia y fallos; Windows Service/firewall controlados. |
+| 4 | En paralelo I12 P5f/g confianza/ClickOnce, P6b GTIN/variantes y aceptación piloto. |
+| 5 | Tras I13, I14 compras avanzadas, I15 valuación, I16 caducidad/FEFO, I17 despiece. Marketplace multicomercio diferido. |
 
 ## Comandos
 ```powershell
 git fetch origin
-git switch features/i13-multicaja-integration
+git switch features/i13-branch-service
 git pull --ff-only
 dotnet run --project tools/RetailOS.Tools.XmlDocs -c Release -- .
 pwsh -File scripts/verify.ps1
