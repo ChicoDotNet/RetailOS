@@ -215,4 +215,21 @@ public sealed partial class MainWindow
             InventoryFeedback.Text = InventoryMessage(result.Status, "Respuestas de la solicitud comparadas.");
         });
     }
+
+    private async void ProcurementReplyHistory_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || ProcurementRequestsList.SelectedItem is not RequestDisplay request)
+        { InventoryFeedback.Text = "Selecciona una solicitud."; return; }
+        await RunInventoryAsync(async (service, token) =>
+        {
+            if (procurement is not { } p) return;
+            var result = await Task.Run(() => p.ListRepliesAsync(token, request.Request.Id));
+            if (token != sessionToken) return;
+            ProcurementRepliesList.ItemsSource = result.Value?.Select(x => new OfferDisplay(x.Offer,
+                $"{x.Offer.SupplierName} · {x.Offer.Reference} · {x.Offer.UnitCost.ToString("C2", culture)}/{x.Offer.PurchaseUnit} · vence {x.Offer.ValidUntil:yyyy-MM-dd} · vinculada {x.RecordedAtUtc.LocalDateTime:g}" +
+                (x.Offer.WithdrawnAtUtc is null ? "" : $" · RETIRADA: {x.Offer.WithdrawalReason}"))).ToArray();
+            ProcurementReplySummary.Text = $"{result.Value?.Count ?? 0} respuestas históricas; incluye no elegibles y no representa una adjudicación.";
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Historial de respuestas consultado.");
+        });
+    }
 }

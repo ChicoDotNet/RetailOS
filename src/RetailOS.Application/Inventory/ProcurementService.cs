@@ -19,6 +19,9 @@ public sealed record ProcurementRequestInfo(Guid Id, Guid ProductId, int Product
     Guid CreatedBy, DateTimeOffset CreatedAtUtc, Guid? ReleasedBy, DateTimeOffset? ReleasedAtUtc, string? ReleaseReason,
     Guid? CompletedBy, DateTimeOffset? CompletedAtUtc, string? CompletionReason);
 
+/// <summary>Historical response association and its original recording actor and time.</summary>
+public sealed record ProcurementReplyInfo(SupplierOfferInfo Offer, Guid RecordedBy, DateTimeOffset RecordedAtUtc);
+
 public interface IProcurementRepository
 {
     /// <summary>Registers an independent, branch-scoped product-supplier relationship.</summary>
@@ -32,6 +35,8 @@ public interface IProcurementRepository
         ProcurementRequestStatus target, string reason, CancellationToken ct);
     /// <summary>Attaches a recorded offer to one released request after checking its invited supplier and product version.</summary>
     Task<InventoryResult<SupplierOfferInfo>> AttachOfferAsync(CatalogActor actor, BranchScope scope, Guid requestId, Guid offerId, CancellationToken ct);
+    /// <summary>Lists all attached responses for an authorized request, including withdrawn and expired offers after closure.</summary>
+    Task<InventoryResult<IReadOnlyList<ProcurementReplyInfo>>> ListRepliesAsync(BranchScope scope, Guid requestId, CancellationToken ct);
     /// <summary>Compares only eligible offers explicitly attached to a released request.</summary>
     Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareRepliesAsync(BranchScope scope, Guid requestId, DateOnly date, CancellationToken ct);
     /// <summary>Lists the latest 500 requisitions for a product in the branch.</summary>
@@ -113,5 +118,14 @@ public sealed class ProcurementService(ILocalIdentity identity, IProcurementRepo
         if (s is null) return new(InventoryStatus.Denied, null);
         if (requestId == Guid.Empty || date == default) return new(InventoryStatus.Invalid, null);
         return await repository.CompareRepliesAsync(s.Installation.Scope, requestId, date, ct);
+    }
+
+    /// <summary>Reads response association history regardless of request state, without adjudicating or creating an order.</summary>
+    public async Task<InventoryResult<IReadOnlyList<ProcurementReplyInfo>>> ListRepliesAsync(string token, Guid requestId, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (requestId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        return await repository.ListRepliesAsync(s.Installation.Scope, requestId, ct);
     }
 }

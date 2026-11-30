@@ -207,4 +207,21 @@ public sealed class LocalProcurement(LocalStore store) : IProcurementRepository
         return new(InventoryStatus.Success, eligible.GroupBy(x => x.SupplierId).Select(x => x.First())
             .OrderBy(x => x.UnitCost).ThenBy(x => x.LeadDays).ThenBy(x => x.SupplierId).ToArray());
     }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<IReadOnlyList<ProcurementReplyInfo>>> ListRepliesAsync(BranchScope scope, Guid requestId, CancellationToken ct)
+    {
+        await using var db = store.CreateContext();
+        if (!await Requests(db, scope).AnyAsync(x => x.Id == requestId, ct))
+            return new(InventoryStatus.NotFound, null);
+        var rows = await (from a in db.Set<RequestOfferRow>().AsNoTracking()
+                          join o in db.Set<SupplierOfferRow>().AsNoTracking()
+                            on new { a.TenantId, a.BranchId, Id = a.OfferId } equals new { o.TenantId, o.BranchId, o.Id }
+                          join s in db.Suppliers.AsNoTracking()
+                            on new { o.TenantId, Id = o.SupplierId } equals new { s.TenantId, s.Id }
+                          where a.TenantId == scope.TenantId && a.BranchId == scope.BranchId && a.RequestId == requestId
+                          select new { Offer = o, s.Name, a.RecordedBy, a.RecordedAtUtc }).ToListAsync(ct);
+        return new(InventoryStatus.Success, rows.OrderByDescending(x => x.RecordedAtUtc).ThenBy(x => x.Offer.Id)
+            .Select(x => new ProcurementReplyInfo(Offer(x.Offer, x.Name), x.RecordedBy, x.RecordedAtUtc)).ToArray());
+    }
 }
