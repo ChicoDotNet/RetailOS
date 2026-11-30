@@ -707,4 +707,42 @@ public sealed class LocalInventoryPurchasingTests
         await reopened.InitializeAsync();
         Assert.AreEqual(120m, (await new SupplierPayableService(identity, new LocalSupplierPayables(reopened)).ListAsync(owner)).Value!.Single().Credited);
     }
+
+    /// <summary>Preserves cent rounding across multiple returns and rejects foreign or stale catalog references.</summary>
+    [TestMethod]
+    public async Task SupplierReturnsRoundCumulativelyAndRejectForeignOrStaleReferences()
+    {
+        var (identity, catalog, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id, 1m, 10.01m))).Value!;
+        var receipt = Guid.NewGuid();
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(receipt, order.Id, [new(order.Lines[0].Id, 1m)], default))).Status);
+        var returns = new SupplierReturnService(identity, new LocalSupplierReturns(store));
+        var command = new SupplierReturnDraft(Guid.NewGuid(), receipt, order.Lines[0].Id, .25m, "Synthetic");
+        var otherIdentity = new LocalIdentityStore(Path.Combine(folder, "other-returns.db"));
+        await otherIdentity.InitializeAsync();
+        await otherIdentity.ProvisionAsync(new("Other", "Other", "other", Password));
+        var other = (await otherIdentity.LoginAsync("other", Password)).Session!;
+        var foreign = new SupplierReturnService(otherIdentity, new LocalSupplierReturns(store));
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.RecordAsync(other.Token, command)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await foreign.ListAsync(other.Token, receipt)).Status);
+        for (var i = 0; i < 4; i++)
+            Assert.AreEqual(InventoryStatus.Success, (await returns.RecordAsync(owner, command with { Id = Guid.NewGuid() })).Status);
+        var history = (await returns.ListAsync(owner, receipt)).Value!;
+        Assert.AreEqual(4, history.Count);
+        Assert.AreEqual(10.01m, history.Sum(x => x.NetAmount));
+        Assert.AreEqual(0m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        var second = (await service.CreateOrderAsync(owner, Order(product, supplier.Id, 1m))).Value!;
+        var secondReceipt = Guid.NewGuid();
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(secondReceipt, second.Id, [new(second.Lines[0].Id, 1m)], default))).Status);
+        var p = product.Product;
+        Assert.AreEqual(CatalogStatus.Success, (await catalog.SaveAsync(owner, new(p.Id, product.Version, p.Sku, "Leche actualizada",
+            p.DepartmentId, p.Kind, p.StockUnit, p.PurchaseUnit, p.SaleUnit, p.Barcodes))).Status);
+        Assert.AreEqual(InventoryStatus.VersionConflict, (await returns.RecordAsync(owner,
+            new(Guid.NewGuid(), secondReceipt, second.Lines[0].Id, .25m, "Versión anterior"))).Status);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, p.Id)).Value!.Quantity);
+        Assert.AreEqual(6, (await store.GetPendingAsync(scope)).Count);
+    }
 }
