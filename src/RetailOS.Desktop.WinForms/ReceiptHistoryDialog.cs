@@ -1,5 +1,6 @@
 using System.Globalization;
 using RetailOS.Application.Sales;
+using RetailOS.Domain.Sales;
 
 namespace RetailOS.Desktop.WinForms;
 
@@ -38,7 +39,7 @@ internal sealed class ReceiptHistoryDialog : Form
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.Controls.Add(new Label { Text = "Ventas locales de entrenamiento · efectivo, sin impuestos ni CFDI", AutoSize = true }, 0, 0);
+        root.Controls.Add(new Label { Text = "Ventas locales de entrenamiento · pagos simulados, sin impuestos ni CFDI", AutoSize = true }, 0, 0);
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
@@ -68,7 +69,7 @@ internal sealed class ReceiptHistoryDialog : Form
     {
         refresh.Enabled = !busy; sales.Enabled = !busy && loaded;
         var selected = Selected;
-        var allow = !busy && loaded && refunds is not null && selected is not null && !confirmed.ContainsKey(selected.SaleId);
+        var allow = !busy && loaded && refunds is not null && selected is not null && !confirmed.ContainsKey(selected.SaleId) && selected.Tenders?.Any(x => x.Kind != TenderKind.Cash) != true;
         refund.Enabled = reason.Enabled = restock.Enabled = allow;
     }
     private async Task RunAsync(Func<Task> action)
@@ -113,7 +114,13 @@ internal sealed class ReceiptHistoryDialog : Form
         foreach (var line in sale.Lines)
             text.AppendLine($"{line.Sku} · {line.Name} · {line.Quantity:G29} {line.Unit} × {Money(line.UnitPrice)} = {Money(line.Net)}");
         text.AppendLine($"TOTAL NETO: {Money(sale.Total)}");
-        text.AppendLine($"Recibido: {Money(sale.CashReceived)} · Cambio: {Money(sale.Change)}");
+        text.AppendLine($"Efectivo recibido: {Money(sale.CashReceived)} · Cambio: {Money(sale.Change)}");
+        if (sale.Tenders is not null)
+            foreach (var tender in sale.Tenders)
+                text.AppendLine($"{tender.Kind} · {Money(tender.Amount)}" +
+                    (tender.Kind == TenderKind.Cash ? "" : $" · {tender.ExternalReference}"));
+        if (sale.Tenders?.Any(x => x.Kind != TenderKind.Cash) == true)
+            text.AppendLine("Devolución en efectivo bloqueada: requiere conciliación de medios externos.");
         if (confirmed.TryGetValue(sale.SaleId, out var returned))
         {
             text.AppendLine($"DEVUELTA: {Money(returned.Total)}");
@@ -153,6 +160,7 @@ internal sealed class ReceiptHistoryDialog : Form
                 RefundStatus.Denied => "Usuario o sesión sin autorización para esta venta.",
                 RefundStatus.NoOpenOriginalShift => "El turno original ya no está abierto.",
                 RefundStatus.InsufficientCash => "Efectivo insuficiente en caja; no se devolvió.",
+                RefundStatus.UnsupportedPayment => "Esta venta incluye medios externos; no se puede devolver por caja.",
                 RefundStatus.StockChanged => "El catálogo o movimiento original cambió. No se reingresó mercancía.",
                 RefundStatus.Invalid => "Revisa el motivo y datos.",
                 RefundStatus.NotFound => "No se encontró la venta.",

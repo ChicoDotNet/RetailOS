@@ -13,11 +13,18 @@ using RetailOS.Persistence.Local.Pricing;
 
 namespace RetailOS.Persistence.Local.Sales;
 
-/// <summary>Net-price, cash-only training sale. All effects commit together in the same SQLite database.</summary>
+/// <summary>Net-price training sale with cash and synthetic external references. All effects commit together in the same SQLite database.</summary>
 public sealed class LocalCheckout(LocalStore store) : ICheckoutRepository
 {
-    private static string Hash(CheckoutCommand command) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-        new { command.ListId, command.CashReceived, Lines = command.Lines.OrderBy(x => x.Quote.ProductId).ToArray() })));
+    private static string Hash(CheckoutCommand command)
+    {
+        // Preserve hashes of sales committed before mixed payments existed.
+        var lines = command.Lines.OrderBy(x => x.Quote.ProductId).ToArray();
+        var bytes = command.Tenders is null
+            ? JsonSerializer.SerializeToUtf8Bytes(new { command.ListId, command.CashReceived, Lines = lines })
+            : JsonSerializer.SerializeToUtf8Bytes(new { command.ListId, command.CashReceived, Lines = lines, command.Tenders });
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
     public async Task<CheckoutResult> CommitAsync(BranchScope scope, Guid actor, CheckoutCommand command, CancellationToken ct)
     {
         var hash = Hash(command);
@@ -32,6 +39,12 @@ public sealed class LocalCheckout(LocalStore store) : ICheckoutRepository
                 ? new(CheckoutStatus.AlreadyRecorded, JsonSerializer.Deserialize<TrainingReceipt>(prior.ReceiptJson))
                 : new(CheckoutStatus.Conflict);
         }
+        IReadOnlyList<Tender> tenders = command.Tenders ?? [new(TenderKind.Cash, command.CashReceived)];
+        var references = tenders.Where(x => x.Kind != TenderKind.Cash)
+            .Select(x => x.ExternalReference!.Trim().ToUpperInvariant()).ToArray();
+        if (references.Length > 0 && await db.TrainingPaymentReferences.AnyAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && references.Contains(x.Reference), ct))
+            return new(CheckoutStatus.ReferenceAlreadyUsed);
         var shift = await db.CashShifts.SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
             x.BranchId == scope.BranchId && x.DeviceId == scope.DeviceId && x.ClosedAtUtc == null, ct);
         if (shift is null) return new(CheckoutStatus.NoOpenShift);
@@ -67,12 +80,15 @@ public sealed class LocalCheckout(LocalStore store) : ICheckoutRepository
             lines.Add(new(q.ProductId, q.ProductVersion, q.RuleId, q.RuleVersion, product.Sku, product.Name,
                 product.SaleSymbol, q.Quantity, tracked ? stockQty : 0m, valid.UnitPrice, line.Net));
         }
-        var settlement = CashSettlement.Calculate(lines.Sum(x => x.Net), [new(TenderKind.Cash, command.CashReceived)]);
+        var settlement = CashSettlement.Calculate(lines.Sum(x => x.Net), tenders);
         var receipt = new TrainingReceipt(command.SaleId, shift.Id, actor, now, lines.ToArray(), settlement.Total,
-            command.CashReceived, settlement.Change);
+            command.CashReceived, settlement.Change, Tenders: command.Tenders);
         var json = JsonSerializer.Serialize(receipt);
         db.TrainingSales.Add(new TrainingSaleRow { TenantId = scope.TenantId, BranchId = scope.BranchId, Id = command.SaleId,
             DeviceId = scope.DeviceId, ShiftId = shift.Id, ActorId = actor, AtUtc = now, RequestHash = hash, ReceiptJson = json });
+        foreach (var reference in references)
+            db.TrainingPaymentReferences.Add(new TrainingPaymentReferenceRow { TenantId = scope.TenantId,
+                BranchId = scope.BranchId, Reference = reference, SaleId = command.SaleId });
         db.SaleEvents.Add(new SaleEventRow { TenantId = scope.TenantId, BranchId = scope.BranchId, SaleId = command.SaleId,
             Payload = JsonSerializer.Serialize(new { schemaVersion = 1, eventId = command.SaleId, type = "training.sale.committed.v1",
                 tenantId = scope.TenantId, branchId = scope.BranchId, deviceId = scope.DeviceId, receipt }) });

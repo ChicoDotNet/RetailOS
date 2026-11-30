@@ -57,7 +57,11 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
     public Task<PosResult> ReadAsync(CancellationToken ct = default) => ExecuteAsync(() =>
         Task.FromResult(workspace is null ? PosStatus.Invalid : PosStatus.Success), ct, readOnly: true);
 
-    public async Task<PosCheckoutResult> CheckoutCashAsync(CheckoutService service, decimal cashReceived, CancellationToken ct = default)
+    public Task<PosCheckoutResult> CheckoutCashAsync(CheckoutService service, decimal cashReceived, CancellationToken ct = default)
+        => CheckoutAsync(service, cashReceived, null, ct);
+
+    public async Task<PosCheckoutResult> CheckoutAsync(CheckoutService service, decimal cashReceived, IReadOnlyList<Tender>? tenders,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(service);
         await gate.WaitAsync(ct);
@@ -67,10 +71,13 @@ public sealed class PosSession(ILocalIdentity identity, CatalogService catalog, 
                 return new(new(CheckoutStatus.Denied), Result(PosStatus.Denied));
             if (workspace is null || workspace.Current.Lines.Count == 0)
                 return new(new(CheckoutStatus.Invalid), Result(PosStatus.Invalid));
-            if (pendingCheckout is not null && pendingCheckout.CashReceived != cashReceived)
+            var paymentSnapshot = tenders?.Select(x => x with { ExternalReference = x.ExternalReference?.Trim() }).ToArray();
+            if (pendingCheckout is not null && (pendingCheckout.CashReceived != cashReceived ||
+                (pendingCheckout.Tenders is null) != (paymentSnapshot is null) ||
+                (pendingCheckout.Tenders is not null && !pendingCheckout.Tenders.SequenceEqual(paymentSnapshot!))))
                 return new(new(CheckoutStatus.Conflict), Result(PosStatus.BusyCart));
             var command = pendingCheckout ??= new CheckoutCommand(workspace.Current.Id, workspace.Current.PriceListId,
-                workspace.Current.Lines, cashReceived);
+                workspace.Current.Lines, cashReceived, paymentSnapshot);
             // Retain the exact command after an exception or unknown conflict. Never create a second sale ID for it.
             var outcome = await service.CommitAsync(token, command, ct);
             if (outcome.Status is CheckoutStatus.Success or CheckoutStatus.AlreadyRecorded)

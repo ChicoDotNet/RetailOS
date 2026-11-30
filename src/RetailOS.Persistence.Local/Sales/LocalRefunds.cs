@@ -37,6 +37,8 @@ public sealed class LocalRefunds(LocalStore store) : IRefundRepository
         var original = JsonSerializer.Deserialize<TrainingReceipt>(sale.ReceiptJson);
         if (original is null || !original.Training || original.Total <= 0 || original.SaleId != sale.Id)
             return new(RefundStatus.Conflict);
+        if (original.Tenders?.Any(x => x.Kind != TenderKind.Cash) == true)
+            return new(RefundStatus.UnsupportedPayment);
         var available = CashDrawerSummary.Close(shift.OpeningFloat, shift.CashSales, shift.CashRefunds, shift.CashIn, shift.CashOut, 0m).Expected;
         if (available < original.Total) return new(RefundStatus.InsufficientCash);
         var now = DateTimeOffset.UtcNow;

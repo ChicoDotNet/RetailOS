@@ -34,6 +34,8 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
 
     internal DbSet<TrainingRefundRow> TrainingRefunds => Set<TrainingRefundRow>();
 
+    internal DbSet<TrainingPaymentReferenceRow> TrainingPaymentReferences => Set<TrainingPaymentReferenceRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureModel(modelBuilder);
 
     internal static void ConfigureModel(ModelBuilder modelBuilder)
@@ -74,6 +76,7 @@ public sealed class LocalDbContext(DbContextOptions<LocalDbContext> options) : D
         CashShiftModel.Configure(modelBuilder);
         TrainingSaleModel.Configure(modelBuilder);
         TrainingRefundModel.Configure(modelBuilder);
+        TrainingPaymentModel.Configure(modelBuilder);
     }
 }
 
