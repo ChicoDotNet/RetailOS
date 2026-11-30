@@ -41,7 +41,11 @@ public sealed class WindowsPendingSaleStore(string directory)
         var target = FilePath(normalized.SaleId);
         if (File.Exists(target))
         {
-            if (ReadFile(target) != normalized)
+            var prior = ReadFile(target);
+            // A retry may be initiated later; time of first submission is intentionally immutable.
+            if (prior.Endpoint != normalized.Endpoint || prior.TerminalId != normalized.TerminalId ||
+                prior.RegisterId != normalized.RegisterId || prior.Username != normalized.Username ||
+                prior.SaleId != normalized.SaleId)
                 throw new InvalidDataException("Pending sale identifier already belongs to different context.");
             return;
         }
