@@ -107,7 +107,7 @@
           <TextBox x:Name="RuleEnd" Header="Vigente hasta (ISO 8601 con zona; opcional)"/>
           <Button Content="Guardar nueva regla" Style="{StaticResource AccentButtonStyle}" Click="PriceRuleSave_Click"/>
           <TextBlock Text="Importación CSV de altas nuevas" Style="{StaticResource SubtitleTextBlockStyle}"/>
-          <TextBlock Text="Pega el contenido de un CSV UTF-8 separado por comas, con punto decimal. Encabezados: sku,nombre,departamento,unidad,codigo,costo,precio. Unidades: pza, kg, l, m. Guarda códigos como texto en Excel. Se usa la lista elegida y el margen mínimo anterior." TextWrapping="Wrap"/>
+          <TextBlock Text="Pega el contenido de un CSV UTF-8 separado por comas, con punto decimal. Encabezados básicos: sku,nombre,departamento,unidad,codigo,costo,precio. Extensión opcional: plantilla,existencia,mayoreo,cantidad_mayoreo. Unidades: pza, kg, l, m. Guarda códigos como texto en Excel. Se usa la lista elegida y el margen mínimo anterior." TextWrapping="Wrap"/>
           <TextBox x:Name="CsvInput" Header="Contenido CSV" AcceptsReturn="True" TextWrapping="NoWrap" Height="150" MaxLength="2000000"/>
           <Button Content="Previsualizar CSV" Click="CsvPreview_Click"/>
           <TextBlock x:Name="CsvFeedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>

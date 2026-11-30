@@ -100,11 +100,12 @@ public sealed class LocalCatalogRepository(LocalStore store, TimeProvider? clock
         await using var db = store.CreateContext();
         var folded = Fold(query);
         var code = query.Trim().ToUpperInvariant();
+        var masterQuery = query.Trim().ToLowerInvariant();
         var items = db.CatalogProducts.AsNoTracking().Where(x => x.TenantId == tenantId && (includeInactive || x.Active));
         if (code.Length != 0)
-            items = items.Where(x => x.NameSearch.Contains(folded) || x.Sku.Contains(code) || x.MasterTemplateId == query.Trim() ||
+            items = items.Where(x => x.NameSearch.Contains(folded) || x.Sku.Contains(code) || (x.MasterTemplateId != null && x.MasterTemplateId.Contains(masterQuery)) ||
                 db.CatalogCodes.Any(c => c.TenantId == tenantId && c.ProductId == x.Id && c.Code == code));
-        var rows = await items.OrderByDescending(x => x.Sku == code ||
+        var rows = await items.OrderByDescending(x => x.MasterTemplateId == masterQuery || x.Sku == code ||
                 db.CatalogCodes.Any(c => c.TenantId == tenantId && c.ProductId == x.Id && c.Code == code))
             .ThenBy(x => x.NameSearch).ThenBy(x => x.Sku).Take(limit).ToListAsync(ct);
         var ids = rows.Select(x => x.Id).ToArray();

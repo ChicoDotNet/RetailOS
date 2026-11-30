@@ -99,6 +99,9 @@ public sealed partial class MainWindow
                 x.Product.Sku == product.Id.ToUpperInvariant());
             if (linked is not null)
             {
+                SetQuickMaster(null);
+                QuickCode.Text = QuickName.Text = QuickDepartment.Text = QuickCost.Text = QuickSalePrice.Text = QuickOpening.Text = QuickWholesalePrice.Text = QuickWholesaleQuantity.Text = "";
+                QuickCodeIsBarcode.IsChecked = true;
                 CatalogQuery.Text = linked.Product.Sku;
                 CatalogInactive.IsChecked = !linked.Active;
                 await RefreshCatalogAsync(catalogService, token);
@@ -125,10 +128,18 @@ public sealed partial class MainWindow
             if (token != sessionToken) return;
             if (result.Status != CatalogStatus.Success || result.Value is not { Products.Count: > 0 } state)
             { ShowQuickFeedback(InfoBarSeverity.Warning, "No hay plantillas disponibles o la sesión expiró."); return; }
-            var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = state.Products,
+            var existing = await Task.Run(() => catalogService.SearchAsync(token, "mx.generic.", true, 500));
+            if (token != sessionToken) return;
+            if (existing.Status != CatalogStatus.Success || existing.Value is null)
+            { ShowQuickFeedback(InfoBarSeverity.Warning, CatalogMessage(existing.Status, "")); return; }
+            var imported = existing.Value.Select(x => x.MasterTemplateId ?? x.Product.Sku.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+            var available = state.Products.Where(x => !imported.Contains(x.Id)).ToArray();
+            if (available.Length == 0)
+            { ShowQuickFeedback(InfoBarSeverity.Informational, "No quedan plantillas nuevas en los giros seleccionados."); return; }
+            var list = new ListView { SelectionMode = ListViewSelectionMode.Multiple, ItemsSource = available,
                 DisplayMemberPath = "Name", MaxHeight = 360 };
             var panel = new StackPanel { Spacing = 8 };
-            panel.Children.Add(new TextBlock { Text = "Marca los productos que comercializas. Capturarás costo y precio en el CSV antes de importarlo. No se sobrescriben productos existentes.", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = $"Marca los productos que comercializas. {state.Products.Count - available.Length} plantillas existentes omitidas. Captura costo, precio y existencia opcional en el CSV. No se sobrescriben productos existentes.", TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(list);
             var dialog = new ContentDialog
             {

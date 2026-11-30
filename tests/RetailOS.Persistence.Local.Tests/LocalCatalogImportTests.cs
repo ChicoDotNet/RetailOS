@@ -5,6 +5,7 @@ using RetailOS.Application.Inventory;
 using RetailOS.Persistence.Local.Inventory;
 using RetailOS.Domain.Inventory;
 using RetailOS.Application.Pricing;
+using RetailOS.Application.Sales;
 using RetailOS.Persistence.Local.Catalog;
 using RetailOS.Persistence.Local.Identity;
 using RetailOS.Persistence.Local.Pricing;
@@ -151,7 +152,7 @@ public sealed class LocalCatalogImportTests
     [TestMethod]
     public async Task WholesaleTierAppliesAtThresholdWithoutSwitchingPriceList()
     {
-        var (_, token, catalog, prices, import, _) = await Setup(false);
+        var (identity, token, catalog, prices, import, _) = await Setup(false);
         var draft = new QuickProductDraft("VOL-1", "Leche", "Abarrotes", "pza", 15m, 25m,
             false, 12m, 20m, 6m);
         Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
@@ -161,6 +162,10 @@ public sealed class LocalCatalogImportTests
         var bulk = (await prices.QuoteAsync(token, product.Product.Id, list.Id, 6m)).Value!;
         Assert.AreEqual(20m, bulk.UnitPrice);
         Assert.IsTrue(bulk.RequiresApproval);
+        var pos = new PosSession(identity, catalog, prices, token);
+        Assert.AreEqual(PosStatus.Success, (await pos.OpenAsync(list.Id)).Status);
+        Assert.AreEqual(125m, (await pos.AddCodeAsync(draft.Code, 5m)).Cart!.Total);
+        Assert.AreEqual(120m, (await pos.AddCodeAsync(draft.Code, 1m)).Cart!.Total);
         Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesalePrice = 26m })).Status);
         Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesaleMinimumQuantity = null })).Status);
         Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Code = "BAD", WholesaleMinimumQuantity = 2.5m })).Status);

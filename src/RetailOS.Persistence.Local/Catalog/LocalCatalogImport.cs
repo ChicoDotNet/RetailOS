@@ -82,8 +82,9 @@ public sealed class LocalCatalogImport(LocalStore store) : ICatalogImportReposit
             .Select(x => new CsvIssue(x.Row, "SKU o código ya registrado. No se importó ningún producto.")).ToArray();
         if (conflicts.Length > 0) return new(CatalogStatus.Duplicate, 0, conflicts);
         var masterIds = preview.Rows.Select(x => x.MasterTemplateId).OfType<string>().ToArray();
+        var legacySkus = masterIds.Select(x => x.ToUpperInvariant()).ToArray();
         if (masterIds.Distinct(StringComparer.Ordinal).Count() != masterIds.Length ||
-            await db.CatalogProducts.AnyAsync(x => x.TenantId == tenant && x.MasterTemplateId != null && masterIds.Contains(x.MasterTemplateId), ct))
+            await db.CatalogProducts.AnyAsync(x => x.TenantId == tenant && ((x.MasterTemplateId != null && masterIds.Contains(x.MasterTemplateId)) || legacySkus.Contains(x.Sku)), ct))
             return new(CatalogStatus.Duplicate, 0, [new(0, "La plantilla maestra ya tiene un producto vinculado. No se importó ningún producto.")]);
         var now = DateTimeOffset.UtcNow;
         WarehouseRow? openingWarehouse = null;
