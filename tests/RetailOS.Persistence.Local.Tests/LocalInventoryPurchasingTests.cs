@@ -155,4 +155,43 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(3m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
         Assert.AreEqual(scope.BranchId, (await identity.GetInstallationAsync())!.Scope.BranchId);
     }
+
+    /// <summary>Replays the same purchase order ID, rejects changed content and prevents cancellation after receipt.</summary>
+    [TestMethod]
+    public async Task PurchaseOrderCreationAndCancellationAreIdempotent()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var id = Guid.NewGuid();
+        var draft = Order(product, supplier.Id) with { OrderId = id };
+        var created = await service.CreateOrderAsync(owner, draft);
+        Assert.AreEqual(InventoryStatus.Success, created.Status);
+        Assert.AreEqual(id, created.Value!.Id);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.CreateOrderAsync(owner, draft)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CreateOrderAsync(owner, draft with
+        { Lines = [new(product.Product.Id, product.Version, 3, 240)] })).Status);
+        Assert.AreEqual(InventoryStatus.Invalid, (await service.CancelOrderAsync(owner, id, "")).Status);
+        Assert.IsTrue(await identity.CreateUserAsync(owner, new("cashier", Password, LocalRole.Cashier)));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!;
+        Assert.AreEqual(InventoryStatus.Denied, (await service.CancelOrderAsync(cashier.Token, id, "Duplicada")).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.CancelOrderAsync(owner, id, "Duplicada")).Status);
+        var cancelled = (await service.ListOrdersAsync(owner)).Value!.Single();
+        Assert.AreEqual(PurchaseOrderStatus.Cancelled, cancelled.Status);
+        Assert.AreEqual("Duplicada", cancelled.CancellationReason);
+        Assert.IsNotNull(cancelled.CancelledBy);
+        Assert.IsNotNull(cancelled.CancelledAtUtc);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await service.CancelOrderAsync(owner, id, "Duplicada")).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, id, "Otra razón")).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), id, [new(cancelled.Lines[0].Id, 1)], default))).Status);
+        var another = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(Guid.NewGuid(), another.Id, [new(another.Lines[0].Id, 1)], default))).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, another.Id, "No procede")).Status);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        var persisted = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(reopened));
+        Assert.AreEqual("Duplicada", (await persisted.ListOrdersAsync(owner)).Value!.Single(x => x.Id == id).CancellationReason);
+    }
 }
