@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RetailOS.Application.Catalog;
 using RetailOS.Application.Identity;
@@ -289,5 +291,34 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(12m, (await service.GetStockAsync(owner, second.Product.Id)).Value!.Quantity);
         Assert.AreEqual(600m, (await service.ListReceiptsAsync(owner, order.Id)).Value!.Single().NetTotal);
         Assert.AreEqual(2, (await store.GetPendingAsync(scope)).Count);
+    }
+
+    /// <summary>Upgrades a pre-I14 database without discarding existing purchase orders, receipts or stock.</summary>
+    [TestMethod]
+    public async Task PurchaseLifecycleUpgradePreservesExistingReceipts()
+    {
+        var (_, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        var receiptId = Guid.NewGuid();
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(receiptId, order.Id, [new(order.Lines.Single().Id, 1m)], default))).Status);
+
+        var path = Path.Combine(folder, "store.db");
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<LocalDbContext>()
+            .UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false, ForeignKeys = true }.ToString()).Options;
+        await using (var previous = new LocalDbContext(options))
+            await previous.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync("20261130060000_AddMasterAssociation");
+        await store.InitializeAsync();
+        var recovered = (await service.ListOrdersAsync(owner)).Value!.Single();
+        Assert.AreEqual(order.Id, recovered.Id);
+        Assert.AreEqual(PurchaseOrderStatus.PartiallyReceived, recovered.Status);
+        Assert.AreEqual(1m, recovered.Lines.Single().ReceivedQuantity);
+        Assert.AreEqual(receiptId, (await service.ListReceiptsAsync(owner, order.Id)).Value!.Single().Id);
+        Assert.AreEqual(12m, (await service.GetStockAsync(owner, product.Product.Id)).Value!.Quantity);
+        Assert.AreEqual(1, (await store.GetPendingAsync(scope)).Count);
+        Assert.IsNull(recovered.CancelledBy);
+        Assert.AreEqual(InventoryStatus.Conflict, (await service.CancelOrderAsync(owner, order.Id, "No procede")).Status);
     }
 }
