@@ -26,3 +26,10 @@ Si PR ya integrado, partir de dev actualizado. Respaldar bases antes de migrar. 
 
 ## Evidencia de cierre PR #37
 PR [#37](https://github.com/ChicoDotNet/RetailOS/pull/37). CI 46376237104 (867529cd) success, 46376417517 (f3ebc6e7) success y 46376481364 (c20c3de5) success. I14a–e con CI observado en cortes previos; hardening/migración y último HEAD pendientes de confirmar. I14f bc91477d: historial por producto/proveedor desde recepciones reales, unidades y costos históricos, máximo 500 resultados (UI 100); prueba excluye órdenes sin recibir. CI pendiente. No confundir resultados anteriores con HEAD final. Seis métodos de prueba nuevos y seis cortes de I14, sin cerrar principal. Siguiente: verificar regresión final y continuar RF restantes.
+
+## Continuación I14g–j
+- PR #37 integrado: HEAD a2e369c CI 46377210718/46377202020 success; dev 9874d7c3db7afc6972ddb44af5c7cc1bd86cca00 CI 46377989820 success. Reemplaza el estado de candidato anterior.
+- Rama activa features/i14-supplier-sourcing, desde dev 9874d7c. I14g ofertas persistentes (7a9e67d4 CI 46378274656 success); I14h interfaz/comparativa/prellenado (94a01a76 CI 46378423817 success); I14i sugerencia de reposición (c88a6211, 07c58dc9), I14j retirada (fa4e0c96), aislamiento tenant (1781ec97) pendientes de confirmar CI final. Ver PR por rama y [detalle](../iterations/I14-supplier-sourcing.md).
+- Inicio/cierre candidato 11/48 (22.92%), 3 abiertas, 34 posteriores, 37 por cerrar. Delta +4 cortes I14, 2 con CI observado al redactar; +5 métodos de prueba. No cierre de principal. I14a–f ya integrados.
+- Siguiente: consultar CI por último SHA; reparar y squash; QA sintético WinUI/migración. I14 restante vínculo independiente, RFQ formal, devoluciones compensatorias, factura multi-recepción, gastos/evaluación/CFDI; I15 costeo. I12/13 QA externo abierto; no main.
+- Prueba: git fetch origin; git switch features/i14-supplier-sourcing; git pull --ff-only; pwsh -File scripts/verify.ps1; pwsh -File scripts/run-hybrid.ps1. Respaldar bases y usar datos sintéticos.

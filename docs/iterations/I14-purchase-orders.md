@@ -28,3 +28,6 @@ Inicio 11/48 recorridas, dos abiertas. Cierre 11/48, tres abiertas I12/13/14, 34
 bc91477d incorpora consulta autorizada por producto, tenant y sucursal de recepciones reales, proveedor, versión, factor y costo histórico por unidad de compra/almacén. No incluye órdenes pendientes ni sugiere compra automáticamente. Resultados hasta 500, UI 100; ordenamiento en memoria de las observaciones del producto (optimización de consultas para volumen futuro). Prueba de dos proveedores, exclusión de OC no recibida, límite y denegación a cajero. CI pendiente.
 ## Evidencia de cierre actualizada
 PR #37 abierto. 867529cd (46376237104), f3ebc6e7 (46376417517), c20c3de5 (46376481364): success. I14a–e validados en cortes previos, no QA físico ni HEAD final. I14f implementado; hardening y prueba de migración pendientes de confirmar. Delta +6 cortes implementados, 5 con CI observado; 6 tests nuevos. 11/48 principales sin cambio; 3 abiertas, 34 posteriores.
+
+## Cierre CI PR #37
+HEAD a2e369c CI 46377210718 y 46377202020 success, migración 505c605f success, squash dev 9874d7c3db7afc6972ddb44af5c7cc1bd86cca00 CI 46377989820 success. I14a–f integrados; QA físico pendiente. Continuación: [I14g–j](I14-supplier-sourcing.md).
