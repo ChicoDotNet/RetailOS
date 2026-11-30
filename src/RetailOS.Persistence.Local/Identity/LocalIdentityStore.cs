@@ -7,7 +7,7 @@ using RetailOS.Contracts.Inventory;
 namespace RetailOS.Persistence.Local.Identity;
 
 /// <summary>Local branch identity adapter; never expose this database or accept client-supplied roles/scopes.</summary>
-public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters
+public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters, ILocalTerminalEnrollment
 {
     private readonly string path;
     private readonly string connectionString;
@@ -81,7 +81,7 @@ public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters
                 PRAGMA user_version=1;
                 """, ct);
         }
-        else if (current is not (1 or 2)) throw new InvalidOperationException("Unsupported identity schema version.");
+        else if (current is not (1 or 2 or 3)) throw new InvalidOperationException("Unsupported identity schema version.");
         if (current < 2)
         {
             await ExecuteAsync(c, tx, """
@@ -91,6 +91,24 @@ public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters
                 INSERT INTO LocalRegisters(RegisterId, Code, Name)
                     SELECT DeviceId, 'CAJA-01', 'Caja principal' FROM Installation WHERE Id=1;
                 PRAGMA user_version=2;
+                """, ct);
+        }
+        if (current < 3)
+        {
+            await ExecuteAsync(c, tx, """
+                CREATE TABLE TerminalPairings (
+                    CodeHash BLOB PRIMARY KEY, RegisterId TEXT NOT NULL, TerminalName TEXT NOT NULL,
+                    ExpiresAt INTEGER NOT NULL, CreatedBy TEXT NOT NULL,
+                    FOREIGN KEY(RegisterId) REFERENCES LocalRegisters(RegisterId) ON DELETE RESTRICT
+                );
+                CREATE TABLE LocalTerminals (
+                    TerminalId TEXT PRIMARY KEY, RegisterId TEXT NOT NULL, Name TEXT NOT NULL,
+                    SecretHash BLOB NOT NULL, Enabled INTEGER NOT NULL CHECK(Enabled IN (0,1)),
+                    CreatedAt INTEGER NOT NULL,
+                    FOREIGN KEY(RegisterId) REFERENCES LocalRegisters(RegisterId) ON DELETE RESTRICT
+                );
+                CREATE INDEX IX_LocalTerminals_Register ON LocalTerminals(RegisterId);
+                PRAGMA user_version=3;
                 """, ct);
         }
         await tx.CommitAsync(ct);
@@ -315,5 +333,118 @@ public sealed class LocalIdentityStore : ILocalIdentity, ILocalRegisters
         await AuditAsync(c, tx, "register-created", actor.UserId, id, ct);
         await tx.CommitAsync(ct);
         return new(id, normalized, label);
+    }
+
+    private static byte[] HashSecret(string value) =>
+        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value));
+
+    private static string PairingCode() => Convert.ToHexString(RandomNumberGenerator.GetBytes(10));
+
+    /// <inheritdoc/>
+    public async Task<TerminalPairingOffer?> CreateTerminalPairingAsync(string token, string registerCode, string terminalName, CancellationToken ct = default)
+    {
+        var code = NormalizeUsername(registerCode);
+        var name = RequiredName(terminalName, nameof(terminalName));
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        var actor = await AuthorizeCoreAsync(c, tx, token, LocalPermission.ConfigureBranch, ct);
+        if (actor is null) return null;
+        await using var register = Command(c, tx, "SELECT RegisterId FROM LocalRegisters WHERE Code=$code;", ("$code", code));
+        if (await register.ExecuteScalarAsync(ct) is not string idText) return null;
+        var registerId = Guid.Parse(idText);
+        var plain = PairingCode();
+        var expires = clock.GetUtcNow().AddMinutes(10);
+        await ExecuteAsync(c, tx, "DELETE FROM TerminalPairings WHERE ExpiresAt <= $now;", ct,
+            ("$now", clock.GetUtcNow().ToUnixTimeSeconds()));
+        await ExecuteAsync(c, tx, "INSERT INTO TerminalPairings(CodeHash,RegisterId,TerminalName,ExpiresAt,CreatedBy) VALUES($hash,$register,$name,$expires,$actor);", ct,
+            ("$hash", HashSecret(plain)), ("$register", registerId.ToString()), ("$name", name),
+            ("$expires", expires.ToUnixTimeSeconds()), ("$actor", actor.UserId.ToString()));
+        await AuditAsync(c, tx, "terminal-pairing-created", actor.UserId, registerId, ct);
+        await tx.CommitAsync(ct);
+        return new(plain, registerId, code, name, expires);
+    }
+
+    /// <inheritdoc/>
+    public async Task<TerminalCredential?> RedeemTerminalPairingAsync(string code, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(code) || code.Trim().Length != 20 || code.Trim().Any(ch => !Uri.IsHexDigit(ch))) return null;
+        var hash = HashSecret(code.Trim().ToUpperInvariant());
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        await using var cmd = Command(c, tx, "SELECT RegisterId,TerminalName,ExpiresAt,CreatedBy FROM TerminalPairings WHERE CodeHash=$hash;", ("$hash", hash));
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        var registerId = Guid.Parse(reader.GetString(0));
+        var name = reader.GetString(1);
+        var expires = reader.GetInt64(2);
+        var createdBy = Guid.Parse(reader.GetString(3));
+        await reader.DisposeAsync();
+        await cmd.DisposeAsync();
+        if (expires <= clock.GetUtcNow().ToUnixTimeSeconds())
+        {
+            await ExecuteAsync(c, tx, "DELETE FROM TerminalPairings WHERE CodeHash=$hash;", ct, ("$hash", hash));
+            await tx.CommitAsync(ct);
+            return null;
+        }
+        var terminalId = Guid.NewGuid();
+        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var created = clock.GetUtcNow();
+        await ExecuteAsync(c, tx, "INSERT INTO LocalTerminals(TerminalId,RegisterId,Name,SecretHash,Enabled,CreatedAt) VALUES($id,$register,$name,$secret,1,$created);", ct,
+            ("$id", terminalId.ToString()), ("$register", registerId.ToString()), ("$name", name),
+            ("$secret", HashSecret(secret)), ("$created", created.ToUnixTimeSeconds()));
+        await ExecuteAsync(c, tx, "DELETE FROM TerminalPairings WHERE CodeHash=$hash;", ct, ("$hash", hash));
+        await AuditAsync(c, tx, "terminal-paired", createdBy, terminalId, ct);
+        await tx.CommitAsync(ct);
+        return new(terminalId, registerId, secret);
+    }
+
+    /// <inheritdoc/>
+    public async Task<TerminalAuthorization?> AuthenticateTerminalAsync(Guid terminalId, string secret, CancellationToken ct = default)
+    {
+        if (terminalId == Guid.Empty || string.IsNullOrEmpty(secret) || secret.Length != 64) return null;
+        byte[] supplied;
+        try { supplied = HashSecret(secret); } catch (ArgumentException) { return null; }
+        await using var c = await OpenAsync(ct);
+        await using var cmd = Command(c, null, """
+            SELECT t.RegisterId,t.Name,t.SecretHash,r.Code,r.Name
+            FROM LocalTerminals t JOIN LocalRegisters r ON r.RegisterId=t.RegisterId
+            WHERE t.TerminalId=$id AND t.Enabled=1;
+            """, ("$id", terminalId.ToString()));
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        var expected = (byte[])reader["SecretHash"];
+        if (!CryptographicOperations.FixedTimeEquals(expected, supplied)) return null;
+        var registerId = Guid.Parse(reader.GetString(0));
+        return new(terminalId, new(registerId, reader.GetString(3), reader.GetString(4)), reader.GetString(1));
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<LocalTerminal>> ListTerminalsAsync(string token, CancellationToken ct = default)
+    {
+        await using var c = await OpenAsync(ct);
+        if (await AuthorizeCoreAsync(c, null, token, LocalPermission.ConfigureBranch, ct) is null) return [];
+        await using var cmd = Command(c, null, "SELECT TerminalId,RegisterId,Name,Enabled,CreatedAt FROM LocalTerminals ORDER BY CreatedAt,TerminalId;");
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var result = new List<LocalTerminal>();
+        while (await reader.ReadAsync(ct))
+            result.Add(new(Guid.Parse(reader.GetString(0)), Guid.Parse(reader.GetString(1)), reader.GetString(2),
+                reader.GetBoolean(3), DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(4))));
+        return result.AsReadOnly();
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> RevokeTerminalAsync(string token, Guid terminalId, CancellationToken ct = default)
+    {
+        if (terminalId == Guid.Empty) return false;
+        await using var c = await OpenAsync(ct);
+        using var tx = c.BeginTransaction(deferred: false);
+        var actor = await AuthorizeCoreAsync(c, tx, token, LocalPermission.ConfigureBranch, ct);
+        if (actor is null) return false;
+        var changed = await ExecuteAsync(c, tx, "UPDATE LocalTerminals SET Enabled=0 WHERE TerminalId=$id AND Enabled=1;", ct,
+            ("$id", terminalId.ToString()));
+        if (changed != 1) return false;
+        await AuditAsync(c, tx, "terminal-revoked", actor.UserId, terminalId, ct);
+        await tx.CommitAsync(ct);
+        return true;
     }
 }

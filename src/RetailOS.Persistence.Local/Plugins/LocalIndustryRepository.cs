@@ -30,7 +30,7 @@ public sealed class LocalIndustryRepository(LocalStore store) : IIndustryReposit
         await using var db = store.CreateContext();
         // Atomic upsert; branch-level settings are deliberately last-write-wins.
         var json = JsonSerializer.Serialize(ids);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO IndustrySelections (TenantId, BranchId, ModuleIdsJson)
             VALUES ({scope.TenantId}, {scope.BranchId}, {json})
             ON CONFLICT (TenantId, BranchId) DO UPDATE SET ModuleIdsJson = excluded.ModuleIdsJson

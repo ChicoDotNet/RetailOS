@@ -2,6 +2,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using RetailOS.Application.Hybrid;
 using RetailOS.Application.Pricing;
+using RetailOS.Desktop.WinForms.Branch;
 
 namespace RetailOS.Desktop.WinForms;
 
@@ -17,6 +18,7 @@ internal sealed class HybridForm : Form, IPriceQuoteView
     private readonly Button reload = new() { Text = "Recargar referencia", Dock = DockStyle.Bottom, Height = 44, Enabled = false };
     private readonly PosPanel pos = new();
     private readonly HardwarePanel hardware = new();
+    private readonly BranchConnectionPanel branch = new();
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
 
     /// <summary>Initializes the hybrid desktop workspace and its tool tabs.</summary>
@@ -56,7 +58,9 @@ internal sealed class HybridForm : Form, IPriceQuoteView
         posPage.Controls.Add(pos);
         var hardwarePage = new TabPage("Hardware · Diagnóstico");
         hardwarePage.Controls.Add(hardware);
-        tabs.TabPages.Add(pricePage); tabs.TabPages.Add(webPage); tabs.TabPages.Add(posPage); tabs.TabPages.Add(hardwarePage);
+        var branchPage = new TabPage("Sucursal · Conexión");
+        branchPage.Controls.Add(branch);
+        tabs.TabPages.Add(pricePage); tabs.TabPages.Add(webPage); tabs.TabPages.Add(posPage); tabs.TabPages.Add(hardwarePage); tabs.TabPages.Add(branchPage);
         tabs.SelectedIndexChanged += (_, _) => AcceptButton = tabs.SelectedIndex == 0 ? calculate : null;
         Controls.Add(tabs);
         presenter = new PriceQuotePresenter(this);
