@@ -1,0 +1,110 @@
+using Microsoft.EntityFrameworkCore;
+using RetailOS.Application.Catalog;
+using RetailOS.Application.Inventory;
+using RetailOS.Contracts.Inventory;
+
+namespace RetailOS.Persistence.Local.Inventory;
+
+/// <summary>Branch-scoped immutable net payable and external-payment ledger. Never writes inventory or drawer movements.</summary>
+public sealed class LocalSupplierPayables(LocalStore store) : ISupplierPayableRepository
+{
+    private static void ValidateScope(CatalogActor actor, BranchScope scope)
+    {
+        if (actor.TenantId != scope.TenantId || actor.UserId == Guid.Empty ||
+            scope.TenantId == Guid.Empty || scope.BranchId == Guid.Empty || scope.DeviceId == Guid.Empty)
+            throw new ArgumentException("Authenticated branch and actor required.");
+    }
+    private static IQueryable<SupplierPayableRow> Scoped(LocalDbContext db, BranchScope scope) =>
+        db.Set<SupplierPayableRow>().Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId);
+    private static IQueryable<SupplierPaymentRow> Payments(LocalDbContext db, BranchScope scope) =>
+        db.Set<SupplierPaymentRow>().Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId);
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<SupplierPayableInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierPayableDraft draft, CancellationToken ct)
+    {
+        ValidateScope(actor, scope);
+        await using var db = store.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var prior = await Scoped(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.Id == draft.Id, ct);
+        if (prior is not null)
+        {
+            if (prior.RecordedBy != actor.UserId || prior.ReceiptId != draft.ReceiptId || prior.Reference != draft.Reference ||
+                prior.IssueDate != draft.IssueDate || prior.DueDate != draft.DueDate || prior.NetAmount != draft.NetAmount)
+                return new(InventoryStatus.Conflict, null);
+            return new(InventoryStatus.AlreadyRecorded, await InfoAsync(db, scope, prior, ct));
+        }
+        var receipt = await db.PurchaseReceipts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.ReceiptId == draft.ReceiptId, ct);
+        if (receipt is null) return new(InventoryStatus.NotFound, null);
+        var order = await db.PurchaseOrders.AsNoTracking().SingleAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.Id == receipt.OrderId, ct);
+        if (await Scoped(db, scope).AnyAsync(x => x.ReceiptId == draft.ReceiptId, ct) ||
+            await db.Set<SupplierPayableRow>().AnyAsync(x => x.TenantId == scope.TenantId &&
+                x.SupplierId == order.SupplierId && x.Reference == draft.Reference, ct))
+            return new(InventoryStatus.Conflict, null);
+        var amounts = await (from r in db.PurchaseReceiptLines.AsNoTracking()
+                             join o in db.PurchaseOrderLines.AsNoTracking()
+                             on new { r.TenantId, r.BranchId, r.OrderId, LineId = r.OrderLineId }
+                             equals new { o.TenantId, o.BranchId, o.OrderId, o.LineId }
+                             where r.TenantId == scope.TenantId && r.BranchId == scope.BranchId && r.ReceiptId == receipt.ReceiptId
+                             select new { r.PurchaseQuantity, o.UnitCostPerPurchaseUnit }).ToListAsync(ct);
+        decimal net;
+        try { net = decimal.Round(amounts.Sum(x => x.PurchaseQuantity * x.UnitCostPerPurchaseUnit), 2, MidpointRounding.AwayFromZero); }
+        catch (OverflowException) { return new(InventoryStatus.Invalid, null); }
+        if (net <= 0m || net != draft.NetAmount) return new(InventoryStatus.Conflict, null);
+        var row = new SupplierPayableRow { TenantId = scope.TenantId, BranchId = scope.BranchId, Id = draft.Id,
+            ReceiptId = draft.ReceiptId, SupplierId = order.SupplierId, Reference = draft.Reference,
+            IssueDate = draft.IssueDate, DueDate = draft.DueDate, NetAmount = draft.NetAmount,
+            RecordedBy = actor.UserId, RecordedAtUtc = DateTimeOffset.UtcNow };
+        db.Set<SupplierPayableRow>().Add(row);
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateException) { return new(InventoryStatus.Conflict, null); }
+        return new(InventoryStatus.Success, await InfoAsync(db, scope, row, ct));
+    }
+    /// <inheritdoc/>
+    public async Task<InventoryResult<SupplierPayableInfo>> PayAsync(CatalogActor actor, BranchScope scope, SupplierPaymentDraft draft, CancellationToken ct)
+    {
+        ValidateScope(actor, scope);
+        await using var db = store.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var row = await Scoped(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.Id == draft.PayableId, ct);
+        if (row is null) return new(InventoryStatus.NotFound, null);
+        var prior = await Payments(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.Id == draft.Id, ct);
+        if (prior is not null)
+        {
+            if (prior.RecordedBy != actor.UserId || prior.PayableId != draft.PayableId || prior.Amount != draft.Amount ||
+                prior.PaidOn != draft.PaidOn || prior.Method != draft.Method || prior.Reference != draft.Reference)
+                return new(InventoryStatus.Conflict, null);
+            return new(InventoryStatus.AlreadyRecorded, await InfoAsync(db, scope, row, ct));
+        }
+        if (draft.PaidOn < row.IssueDate) return new(InventoryStatus.Invalid, null);
+        var amounts = await Payments(db, scope).Where(x => x.PayableId == row.Id).Select(x => x.Amount).ToListAsync(ct);
+        if (draft.Amount > row.NetAmount - amounts.Sum()) return new(InventoryStatus.Conflict, null);
+        db.Set<SupplierPaymentRow>().Add(new SupplierPaymentRow { TenantId = scope.TenantId, BranchId = scope.BranchId,
+            Id = draft.Id, PayableId = row.Id, Amount = draft.Amount, PaidOn = draft.PaidOn, Method = draft.Method,
+            Reference = draft.Reference, RecordedBy = actor.UserId, RecordedAtUtc = DateTimeOffset.UtcNow });
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateException) { return new(InventoryStatus.Conflict, null); }
+        return new(InventoryStatus.Success, await InfoAsync(db, scope, row, ct));
+    }
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<SupplierPayableInfo>> ListAsync(BranchScope scope, CancellationToken ct)
+    {
+        await using var db = store.CreateContext();
+        var rows = await Scoped(db, scope).AsNoTracking().ToListAsync(ct);
+        var result = new List<SupplierPayableInfo>();
+        foreach (var row in rows.OrderBy(x => x.DueDate).ThenBy(x => x.Id))
+            result.Add(await InfoAsync(db, scope, row, ct));
+        return result;
+    }
+    private static async Task<SupplierPayableInfo> InfoAsync(LocalDbContext db, BranchScope scope, SupplierPayableRow row, CancellationToken ct)
+    {
+        var receipt = await db.PurchaseReceipts.AsNoTracking().SingleAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.ReceiptId == row.ReceiptId, ct);
+        var supplier = await db.Suppliers.AsNoTracking().SingleAsync(x => x.TenantId == scope.TenantId && x.Id == row.SupplierId, ct);
+        var payments = await Payments(db, scope).AsNoTracking().Where(x => x.PayableId == row.Id).ToListAsync(ct);
+        return new(row.Id, row.ReceiptId, receipt.OrderId, row.SupplierId, supplier.Name, row.Reference,
+            row.IssueDate, row.DueDate, row.NetAmount, payments.OrderBy(x => x.RecordedAtUtc).ThenBy(x => x.Id)
+            .Select(x => new SupplierPaymentInfo(x.Id, x.Amount, x.PaidOn, x.Method, x.Reference, x.RecordedBy)).ToArray());
+    }
+}
