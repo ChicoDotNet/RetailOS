@@ -131,10 +131,10 @@
 | ID | Capacidad | Estado |
 |---|---|---|
 | RF095 | Proveedores | Backlog |
-| RF096 | Varios proveedores por producto | Parcial candidato: relación mediante cotización; asociación independiente pendiente |
-| RF097 | Solicitudes internas | Backlog |
-| RF098 | Solicitudes de cotización | Backlog |
-| RF099 | Comparar cotizaciones | Candidato: comparativa manual por SKU, fecha y cantidad |
+| RF096 | Varios proveedores por producto | Candidato: asociación independiente y consulta por sucursal |
+| RF097 | Solicitudes internas | Candidato: requisición de un SKU, ciclo de vida auditado |
+| RF098 | Solicitudes de cotización | Candidato: liberación, texto manual y vinculación de respuestas |
+| RF099 | Comparar cotizaciones | Comparativa SKU integrada; comparativa por solicitud candidata |
 | RF100 | Órdenes de compra | Backlog |
 | RF101 | Recepciones parciales y totales | Backlog |
 | RF102 | Conciliación orden, recepción y factura | Backlog |
@@ -448,3 +448,9 @@ RF104: historial de costos de compra por producto/proveedor desde recepciones re
 - Comparar solo proveedores activos, ofertas no retiradas, vigentes, cantidad mínima satisfecha y versión de catálogo exacta. Mejor oferta por proveedor según menor costo neto, luego plazo; no tratar cotización como costo recibido. No incluye fletes, impuestos, descuentos escalonados, aprobación RFQ ni integración de correo. Preparar partida manual para hoy solo tras revalidar oferta y con borrador vacío; no adjudicar/emitir automáticamente.
 - Retirada irreversible con motivo, actor y fecha, sin borrar ni alterar su precio; excluye de nuevas comparaciones aun de fecha pasada. Repetición exacta idempotente. No reactiva al repetir registro original.
 - Sugerencia manual: posición = existencia principal + cantidades pendientes de OC abiertas/parciales compatibles. Si posición <= punto de pedido y menor a objetivo, sugerir ceil((objetivo-posicion)/factor/incremento)*incremento unidades de compra; si hay pendientes de versión/unidad/factor incompatible, requiere revisión y sugiere cero. Niveles en unidades de almacén; incremento en unidad de compra. Solo lectura, sin estimación de demanda, tránsito confirmado ni automatización. Comparar proveedores para esa cantidad a criterio humano.
+
+### I14k/l — Abastecimiento formal
+- RF096: vínculo explícito producto activo inventariable/proveedor activo, independiente de oferta/precio/orden; tenant y sucursal, código externo opcional, responsable y fecha. Un vínculo por par, reintento exacto idempotente; código diferente genera conflicto. No infiere relaciones históricas. Edición/desactivación del vínculo posterior.
+- RF097/098: solicitud interna inmutable de un producto/version y unidad/factor congelados, cantidad positiva, piezas base enteras, fecha límite explícita, propósito interno y 1–50 proveedores asociados seleccionados. Folio generado por cliente, reintento actor/contenido exactos (orden de proveedores irrelevante). Borrador→liberada→cerrada; cancelación desde borrador/liberada; sin reapertura; motivo, actor y fecha en liberación/cierre/cancelación. Liberación revalida versión y proveedores activos. ManagePurchasing; aún no hay separación solicitante/aprobador. No equivale a envío real.
+- Copiar solo solicitud liberada con fecha límite no vencida (fecha local del equipo), texto sin propósito interno ni identidad de competidores/precios, sin enviar mensajes. La fecha límite es informativa en motor, no impide archivar respuestas tardías.
+- RF098/099: vincular una cotización previamente registrada a una sola solicitud liberada del mismo tenant/sucursal, producto, versión, unidad y factor, proveedor invitado activo y oferta no retirada. Reintento exacto del actor idempotente; no se puede reasignar. Comparación de respuestas vinculadas, vigentes, no retiradas, mínimo <= cantidad solicitada, versión actual, mejor por proveedor según costo neto/plazo. Historial de todas las vinculadas incluso tras cierre/cancelación y retirada, con actor y fecha de asociación; no confundir con adjudicación. No obliga a cerrar por vencimiento; no hay adjudicación ni referencia persistente a OC, multi-SKU, flete/impuestos, correo o aprobación por tercero.
