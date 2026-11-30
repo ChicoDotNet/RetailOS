@@ -13,3 +13,5 @@ Leer README, docs/engineering/handoff.md, docs/engineering/delivery.md, requisit
 - Ejecutar `dotnet run --project tools/RetailOS.Tools.XmlDocs -c Release -- .` y mantener el gate en verify.ps1; no desactivar para ocultar fallos.
 - Cada turno puede abarcar varias iteraciones. CI incremental no bloquea desarrollo independiente, pero se conserva evidencia y se corrigen fallos antes de promover a main.
 - Usar conectores GitHub disponibles para operaciones remotas; no improvisar credenciales.
+
+- Al inicio y cierre de cada turno informar iteraciones principales recorridas/en curso/pendientes (I01–I48, I00 documental excluida), delta del turno y subincrementos entregados vs verificados. No equiparar líneas, commits, pruebas o porcentaje nominal con esfuerzo/aceptación; indicar si cambió el alcance. Mantener registro en handoff.

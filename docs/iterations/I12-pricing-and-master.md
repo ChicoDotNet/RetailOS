@@ -36,3 +36,6 @@ Estado: candidato de feature; avance: funcionalidad y pruebas publicadas, CI del
 
 ## Evidencia adicional
 PR [#32](https://github.com/ChicoDotNet/RetailOS/pull/32), candidato a dev. CI de motor/migración af8ef0d (46361850781) y UI a47256f (46361933167): success observado. Pruebas de lote sin implementación 2d3e678 (46362018434): failure observado, causa no inspeccionada. CI de CSV 892f202, detección e71ccf4 y revisión final todavía en curso al consultar. No promover hasta verificar el HEAD remoto.
+
+## Cierre de regresión
+CI 46362471940: XML 316/316; compilación WinUI falló CS0103 en IndustryBatch_Click (catalogService no enlazado) y error XAML secundario WMC9999. Corrección 3fa7779; runs 46362939713 y 46362945412 success. CSV 892f202 también tenía success 46362109171. PR #32 continúa con incrementos P5 apilados para no esperar CI; no se promueve hasta comprobar HEAD.

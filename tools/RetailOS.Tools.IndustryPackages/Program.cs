@@ -60,7 +60,7 @@ try
     Console.Error.WriteLine("Usage: build <private-key.pem> <version> <min-core> <new-output-dir> | install <public-key.pem> <core> <package> <cache-dir> | install-all <public-key.pem> <core> <package-dir> <cache-dir> | inspect <public-key.pem> <core> <module> <cache-dir>");
     return 2;
 }
-catch (Exception ex) when (ex is IOException or ArgumentException or CryptographicException or UnauthorizedAccessException or FormatException or OverflowException)
+catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is ArgumentException || ex is CryptographicException || ex is UnauthorizedAccessException || ex is FormatException || ex is OverflowException)
 {
     Console.Error.WriteLine($"Package operation failed ({ex.GetType().Name}). Check trusted key, version, permissions and package data.");
     return 1;
