@@ -186,7 +186,7 @@ public sealed partial class MainWindow
         if (code.Length == 0 || !TryInventoryNumber(PurchaseQtyInput.Text, out var quantity) || quantity <= 0 ||
             !TryInventoryNumber(PurchaseCostInput.Text, out var cost) || cost < 0)
         { InventoryFeedback.Text = "Ingresa código, cantidad positiva y costo neto no negativo."; return; }
-        await RunInventoryAsync(async (_, token) =>
+        await RunInventoryAsync(async (service, token) =>
         {
             var product = await FindInventoryProductAsync(token, code);
             if (token != sessionToken) return;
