@@ -25,6 +25,9 @@ public sealed class BranchServiceClient : IDisposable
 
     internal BranchServiceClient(HttpMessageHandler handler, Uri endpoint) : this(new HttpClient(handler, disposeHandler: true), endpoint) { }
 
+    /// <summary>Gets the validated branch-service origin used by this client.</summary>
+    public Uri Endpoint => http.BaseAddress!;
+
     /// <summary>Creates a client with redirects and cookies disabled. HTTP is allowed only for loopback development endpoints.</summary>
     public static BranchServiceClient Create(Uri endpoint) =>
         new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }, endpoint);

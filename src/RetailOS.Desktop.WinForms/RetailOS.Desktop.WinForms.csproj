@@ -10,6 +10,7 @@
  <ItemGroup>
   <PackageReference Include="Microsoft.Web.WebView2"/>
   <PackageReference Include="System.IO.Ports"/>
+  <PackageReference Include="System.Security.Cryptography.ProtectedData"/>
   <ProjectReference Include="../RetailOS.Application/RetailOS.Application.csproj"/>
   <ProjectReference Include="../RetailOS.Persistence.Local/RetailOS.Persistence.Local.csproj"/>
   <Content Include="../../design/tokens.json" Link="design/tokens.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
