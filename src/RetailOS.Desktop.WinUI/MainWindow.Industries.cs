@@ -144,9 +144,9 @@ public sealed partial class MainWindow
                     PrimaryButtonText = "Reemplazar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close };
                 if (await confirm.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;
             }
-            CsvInput.Text = IndustryCsvDraft.Create(state, list.SelectedItems.Cast<MasterProductTemplate>().Select(x => x.Id));
-            CsvFeedback.Text = "Completa las columnas costo y precio con punto decimal, elige una lista de precios y previsualiza antes de importar. No se han creado productos.";
-            ShowQuickFeedback(InfoBarSeverity.Informational, "Borrador preparado en Importación CSV. Completa costos y precios.");
+            CsvInput.Text = IndustryCsvDraft.Create(state, list.SelectedItems.Cast<MasterProductTemplate>().Select(x => x.Id), extended: true);
+            CsvFeedback.Text = "Completa costo y precio, existencia y mayoreo opcionales con punto decimal; conserva la plantilla y elige una lista antes de importar. No se han creado productos.";
+            ShowQuickFeedback(InfoBarSeverity.Informational, "Borrador preparado en Importación CSV. Completa costos, precios y existencias opcionales.");
         });
     }
 }

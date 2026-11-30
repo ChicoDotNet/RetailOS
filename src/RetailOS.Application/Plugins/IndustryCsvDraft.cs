@@ -6,7 +6,7 @@ namespace RetailOS.Application.Plugins;
 public static class IndustryCsvDraft
 {
     /// <summary>Builds a CSV draft for the selected master templates without inventing cost, price or barcode.</summary>
-    public static string Create(IndustrySelection selection, IEnumerable<string> templateIds)
+    public static string Create(IndustrySelection selection, IEnumerable<string> templateIds, bool extended = false)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(templateIds);
@@ -15,12 +15,12 @@ public static class IndustryCsvDraft
         if (selected.Length == 0 || selected.Any(x => !available.ContainsKey(x)))
             throw new ArgumentException("Choose available master templates.", nameof(templateIds));
         static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
-        var lines = new List<string> { "sku,nombre,departamento,unidad,codigo,costo,precio" };
+        var lines = new List<string> { "sku,nombre,departamento,unidad,codigo,costo,precio" + (extended ? ",plantilla,existencia,mayoreo,cantidad_mayoreo" : "") };
         foreach (var id in selected)
         {
             var product = available[id];
             lines.Add(string.Join(",", Quote(product.Id.ToUpperInvariant()), Quote(product.Name),
-                Quote(MexicanIndustryCatalog.SuggestedDepartment(id, selection.ModuleIds)), product.Unit, "", "", ""));
+                Quote(MexicanIndustryCatalog.SuggestedDepartment(id, selection.ModuleIds)), product.Unit, "", "", "") + (extended ? "," + Quote(id) + ",,," : ""));
         }
         return string.Join("\n", lines);
     }

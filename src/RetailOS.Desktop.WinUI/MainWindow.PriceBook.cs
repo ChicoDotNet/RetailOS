@@ -142,7 +142,7 @@ public sealed partial class MainWindow
     private static string PreviewText(CsvPreview preview) =>
         $"{preview.Rows.Count} filas válidas, {preview.Issues.Count} incidencias. No se ha escrito ningún dato.\n" +
         string.Join("\n", preview.Issues.Take(20).Select(x => $"Fila {x.Row}: {x.Message}")) +
-        (preview.IsValid ? "\n" + string.Join("\n", preview.Rows.Take(5).Select(x => $"{x.Sku} · {x.Name} · {x.Unit} · {x.SalePrice:C2}")) : "");
+        (preview.IsValid ? "\n" + string.Join("\n", preview.Rows.Take(5).Select(x => $"{x.Sku} · {x.Name} · {x.Unit} · {x.SalePrice:C2} · existencia {x.OpeningQuantity ?? 0} · mayoreo {x.WholesalePrice?.ToString("C2") ?? "—"}")) : "");
 
     private async void CsvImport_Click(object sender, RoutedEventArgs args)
     {
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = ShellRoot.XamlRoot, Title = "Importar productos nuevos",
-                Content = $"Se intentará importar {preview.Rows.Count} productos con precios netos en {list.Name}. Si existe un código duplicado, se cancela el lote. No se cambian productos existentes.",
+                Content = $"Se intentará importar {preview.Rows.Count} productos con precios netos en {list.Name}. Incluye existencias iniciales positivas y precios de mayoreo si se indicaron. Si existe un código o plantilla duplicada, se cancela el lote. No se cambian productos existentes.",
                 PrimaryButtonText = "Importar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || token != sessionToken) return;

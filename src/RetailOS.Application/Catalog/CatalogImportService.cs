@@ -15,6 +15,8 @@ public interface ICatalogImportRepository
     Task<ImportResult> ImportRetailAsync(CatalogActor actor, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default);
     /// <summary>Creates new retail products in the selected price list.</summary>
     Task<ImportResult> ImportNewAsync(CatalogActor actor, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default);
+    /// <summary>Imports new products with optional opening quantities in the authenticated branch, atomically.</summary>
+    Task<ImportResult> ImportNewWithOpeningAsync(CatalogActor actor, BranchScope scope, Guid priceListId, CsvPreview preview, decimal minimumMargin, CancellationToken ct = default);
     /// <summary>Creates a single product, its retail price and positive opening stock atomically in the authenticated branch.</summary>
     Task<ImportResult> ImportRetailOpeningAsync(CatalogActor actor, BranchScope scope, CsvPreview preview, decimal quantity, decimal minimumMargin, CancellationToken ct = default);
 }
@@ -62,6 +64,14 @@ public sealed class CatalogImportService(ILocalIdentity identity, ICatalogImport
         if (priceListId == Guid.Empty || minimumMargin is < 0m or >= 1m) return new(CatalogStatus.Invalid, 0, [new(0, "Selecciona una lista y un margen mínimo entre 0 y menos de 100%.")]);
         var preview = CatalogCsv.Preview(csv);
         if (!preview.IsValid) return new(CatalogStatus.Invalid, 0, preview.Issues);
-        return await repository.ImportNewAsync(new(session.Installation.Scope.TenantId, session.UserId), priceListId, preview, minimumMargin, ct);
+        var actor = new CatalogActor(session.Installation.Scope.TenantId, session.UserId);
+        if (preview.Rows.Any(x => x.OpeningQuantity is > 0m))
+        {
+            var stockSession = await identity.AuthorizeAsync(token, LocalPermission.RecordInventory, ct);
+            if (stockSession is null || stockSession.Installation.Scope != session.Installation.Scope || stockSession.UserId != session.UserId)
+                return new(CatalogStatus.Denied, 0, []);
+            return await repository.ImportNewWithOpeningAsync(actor, session.Installation.Scope, priceListId, preview, minimumMargin, ct);
+        }
+        return await repository.ImportNewAsync(actor, priceListId, preview, minimumMargin, ct);
     }
 }
