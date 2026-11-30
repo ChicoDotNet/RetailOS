@@ -212,6 +212,12 @@
           <Button Content="Cancelar" Click="ProcurementCancel_Click"/>
          </StackPanel>
          <Button Content="Copiar solicitud para envío manual" Click="ProcurementCopy_Click"/>
+         <TextBlock Text="Respuestas a la solicitud" FontWeight="SemiBold"/>
+         <TextBlock Text="Registra la cotización en el formulario anterior, consulta su historial y selecciona la respuesta. Luego selecciona la solicitud liberada." TextWrapping="Wrap"/>
+         <Button Content="Vincular cotización seleccionada a solicitud" Click="ProcurementAttach_Click"/>
+         <Button Content="Comparar respuestas elegibles a la solicitud" Click="ProcurementCompare_Click"/>
+         <ListView x:Name="ProcurementRepliesList" MaxHeight="200" DisplayMemberPath="Label" AutomationProperties.Name="Respuestas comparables de la solicitud"/>
+         <TextBlock x:Name="ProcurementReplySummary" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">

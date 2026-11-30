@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         ProcurementLinksList.ItemsSource = null; ProcurementRequestsList.ItemsSource = null;
         ProcurementSupplierSku.Text = ProcurementDeadline.Text = ProcurementPurpose.Text = ProcurementReason.Text = "";
         ProcurementQty.Text = "1"; ProcurementDetails.Text = "";
+        ProcurementRepliesList.ItemsSource = null; ProcurementReplySummary.Text = "";
     }
 
     private async void ProcurementLink_Click(object sender, RoutedEventArgs args)
@@ -127,6 +128,7 @@ public sealed partial class MainWindow
     private void ProcurementSelection_Changed(object sender, SelectionChangedEventArgs args)
     {
         if (!initialized) return;
+        ProcurementRepliesList.ItemsSource = null; ProcurementReplySummary.Text = "";
         if (ProcurementRequestsList.SelectedItem is not RequestDisplay row) { ProcurementDetails.Text = ""; return; }
         var r = row.Request;
         ProcurementDetails.Text = $"Folio {r.Id:D} · {r.ProductName} · {r.Quantity:G29} {r.PurchaseUnit} · v{r.ProductVersion}\n" +
@@ -168,7 +170,8 @@ public sealed partial class MainWindow
             var result = await Task.Run(() => p.ListRequestsAsync(token, row.Request.ProductId));
             if (token != sessionToken) return;
             var r = result.Value?.SingleOrDefault(x => x.Id == row.Request.Id && x.Status == ProcurementRequestStatus.Released);
-            if (r is null) { InventoryFeedback.Text = "Solo se puede copiar una solicitud liberada y vigente en el registro."; return; }
+            if (r is null || r.ResponseDeadline < DateOnly.FromDateTime(DateTime.Today))
+            { InventoryFeedback.Text = "Solo se puede copiar una solicitud liberada cuya fecha límite no haya vencido."; return; }
             // Do not disclose internal purpose, supplier identities or competitors' prices to a recipient.
             var message = $"Solicitud de cotización {r.Id:D}\nProducto: {r.Sku} — {r.ProductName}\nCantidad: {r.Quantity.ToString("G29", culture)} {r.PurchaseUnit}\n" +
                 $"Fecha límite de respuesta: {r.ResponseDeadline:yyyy-MM-dd}\nFavor de indicar costo neto unitario en MXN, mínimo de compra, vigencia, plazo de entrega, flete e impuestos por separado.\n" +
@@ -177,6 +180,39 @@ public sealed partial class MainWindow
             data.SetText(message);
             Clipboard.SetContent(data);
             InventoryFeedback.Text = "Solicitud copiada. Revisa y envía manualmente al proveedor correspondiente.";
+        });
+    }
+
+    private async void ProcurementAttach_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || ProcurementRequestsList.SelectedItem is not RequestDisplay request ||
+            SourcingList.SelectedItem is not OfferDisplay quote)
+        { InventoryFeedback.Text = "Selecciona solicitud y cotización registrada."; return; }
+        await RunInventoryAsync(async (service, token) =>
+        {
+            if (procurement is not { } p) return;
+            var result = await Task.Run(() => p.AttachOfferAsync(token, request.Request.Id, quote.Offer.Id));
+            if (token != sessionToken) return;
+            ProcurementRepliesList.ItemsSource = null; ProcurementReplySummary.Text = "";
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Respuesta vinculada; compara las ofertas de la solicitud.");
+        });
+    }
+
+    private async void ProcurementCompare_Click(object sender, RoutedEventArgs args)
+    {
+        if (!inventoryCanManage || inventoryBusy || ProcurementRequestsList.SelectedItem is not RequestDisplay request)
+        { InventoryFeedback.Text = "Selecciona una solicitud liberada."; return; }
+        var date = DateOnly.FromDateTime(DateTime.Today);
+        await RunInventoryAsync(async (service, token) =>
+        {
+            if (procurement is not { } p) return;
+            var result = await Task.Run(() => p.CompareRepliesAsync(token, request.Request.Id, date));
+            if (token != sessionToken) return;
+            ProcurementRepliesList.ItemsSource = result.Value?.Select(x => new OfferDisplay(x,
+                $"{x.SupplierName} · {x.Reference} · {x.UnitCost.ToString("C2", culture)}/{x.PurchaseUnit} · {x.LeadDays} días · vence {x.ValidUntil:yyyy-MM-dd}")).ToArray();
+            ProcurementReplySummary.Text = result.Value is null ? "" :
+                $"{result.Value.Count} proveedores elegibles para {request.Request.Quantity:G29} {request.Request.PurchaseUnit} al {date:yyyy-MM-dd}. Neto, sin flete ni impuestos. No se adjudicó ninguna compra.";
+            InventoryFeedback.Text = InventoryMessage(result.Status, "Respuestas de la solicitud comparadas.");
         });
     }
 }
