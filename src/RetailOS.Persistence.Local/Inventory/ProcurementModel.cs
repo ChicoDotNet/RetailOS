@@ -14,6 +14,14 @@ internal static class ProcurementModel
             b.HasOne<Catalog.CatalogProductRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<RequestOfferRow>(b =>
+        {
+            b.ToTable("RequestOffers");
+            b.HasKey(x => new { x.TenantId, x.BranchId, x.OfferId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.RequestId });
+            b.HasOne<SupplierOfferRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.OfferId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<ProcurementRequestRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.RequestId }).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<ProcurementRequestRow>(b =>
         {
             b.ToTable("ProcurementRequests");
@@ -58,4 +66,14 @@ internal sealed class ProcurementRequestRow
     public Guid? CompletedBy { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
     public string? CompletionReason { get; set; }
+}
+
+internal sealed class RequestOfferRow
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid OfferId { get; set; }
+    public Guid RequestId { get; set; }
+    public Guid RecordedBy { get; set; }
+    public DateTimeOffset RecordedAtUtc { get; set; }
 }

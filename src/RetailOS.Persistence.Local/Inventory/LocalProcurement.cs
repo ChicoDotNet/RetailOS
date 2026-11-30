@@ -149,4 +149,62 @@ public sealed class LocalProcurement(LocalStore store) : IProcurementRepository
         var rows = await Requests(db, scope).AsNoTracking().Where(x => x.ProductId == productId).ToListAsync(ct);
         return new(InventoryStatus.Success, rows.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).Take(500).Select(Info).ToArray());
     }
+
+    private static SupplierOfferInfo Offer(SupplierOfferRow r, string name) =>
+        new(r.Id, r.ProductId, r.ProductVersion, r.SupplierId, name, r.Reference, r.UnitCost, r.MinimumQuantity,
+            r.ValidFrom, r.ValidUntil, r.LeadDays, r.PurchaseUnit, r.PurchaseFactorToStock, r.WithdrawalReason, r.WithdrawnBy, r.WithdrawnAtUtc);
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<SupplierOfferInfo>> AttachOfferAsync(CatalogActor actor, BranchScope scope,
+        Guid requestId, Guid offerId, CancellationToken ct)
+    {
+        if (!Valid(actor, scope)) return new(InventoryStatus.Invalid, null);
+        await using var db = store.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var request = await Requests(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.Id == requestId, ct);
+        var offer = await db.Set<SupplierOfferRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.Id == offerId, ct);
+        if (request is null || offer is null) return new(InventoryStatus.NotFound, null);
+        var prior = await db.Set<RequestOfferRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
+            x.BranchId == scope.BranchId && x.OfferId == offerId, ct);
+        var supplier = await db.Suppliers.AsNoTracking().SingleAsync(x => x.TenantId == scope.TenantId && x.Id == offer.SupplierId, ct);
+        if (prior is not null) return prior.RequestId == requestId && prior.RecordedBy == actor.UserId
+            ? new(InventoryStatus.AlreadyRecorded, Offer(offer, supplier.Name)) : new(InventoryStatus.Conflict, null);
+        if ((ProcurementRequestStatus)request.Status != ProcurementRequestStatus.Released ||
+            offer.ProductId != request.ProductId || offer.ProductVersion != request.ProductVersion ||
+            offer.PurchaseUnit != request.PurchaseUnit || offer.PurchaseFactorToStock != request.PurchaseFactorToStock ||
+            offer.WithdrawnAtUtc is not null || !supplier.Active || !Candidates(request).Any(x => x.SupplierId == offer.SupplierId))
+            return new(InventoryStatus.Conflict, null);
+        db.Set<RequestOfferRow>().Add(new() { TenantId = scope.TenantId, BranchId = scope.BranchId, OfferId = offerId,
+            RequestId = requestId, RecordedBy = actor.UserId, RecordedAtUtc = DateTimeOffset.UtcNow });
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateException) { return new(InventoryStatus.Conflict, null); }
+        return new(InventoryStatus.Success, Offer(offer, supplier.Name));
+    }
+
+    /// <inheritdoc/>
+    public async Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareRepliesAsync(BranchScope scope,
+        Guid requestId, DateOnly date, CancellationToken ct)
+    {
+        await using var db = store.CreateContext();
+        var request = await Requests(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.Id == requestId, ct);
+        if (request is null) return new(InventoryStatus.NotFound, null);
+        if ((ProcurementRequestStatus)request.Status != ProcurementRequestStatus.Released) return new(InventoryStatus.Conflict, null);
+        var product = await db.CatalogProducts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
+            x.Id == request.ProductId && x.Active, ct);
+        if (product is null) return new(InventoryStatus.NotFound, null);
+        if (product.Version != request.ProductVersion) return new(InventoryStatus.VersionConflict, null);
+        var rows = await (from a in db.Set<RequestOfferRow>().AsNoTracking()
+                          join o in db.Set<SupplierOfferRow>().AsNoTracking()
+                            on new { a.TenantId, a.BranchId, Id = a.OfferId } equals new { o.TenantId, o.BranchId, o.Id }
+                          join s in db.Suppliers.AsNoTracking()
+                            on new { o.TenantId, Id = o.SupplierId } equals new { s.TenantId, s.Id }
+                          where a.TenantId == scope.TenantId && a.BranchId == scope.BranchId && a.RequestId == requestId &&
+                            o.WithdrawnAtUtc == null && o.ValidFrom <= date && o.ValidUntil >= date && s.Active
+                          select new { Row = o, s.Name }).ToListAsync(ct);
+        var eligible = rows.Where(x => x.Row.MinimumQuantity <= request.Quantity)
+            .Select(x => Offer(x.Row, x.Name)).OrderBy(x => x.UnitCost).ThenBy(x => x.LeadDays).ThenBy(x => x.Id);
+        return new(InventoryStatus.Success, eligible.GroupBy(x => x.SupplierId).Select(x => x.First())
+            .OrderBy(x => x.UnitCost).ThenBy(x => x.LeadDays).ThenBy(x => x.SupplierId).ToArray());
+    }
 }

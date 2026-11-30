@@ -7,7 +7,7 @@ namespace RetailOS.Persistence.Local.Migrations;
 [DbContext(typeof(LocalDbContext))]
 public sealed class LocalDbContextModelSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder modelBuilder) => ProcurementRequestsMigrationModel.Build(modelBuilder);
+    protected override void BuildModel(ModelBuilder modelBuilder) => RequestOffersMigrationModel.Build(modelBuilder);
 }
 
 // Frozen I05 migration metadata; future migrations must add a new snapshot without changing this historical model.

@@ -30,6 +30,10 @@ public interface IProcurementRepository
     /// <summary>Performs an audited state transition, never dispatching a message or creating an order.</summary>
     Task<InventoryResult<ProcurementRequestInfo>> TransitionAsync(CatalogActor actor, BranchScope scope, Guid requestId,
         ProcurementRequestStatus target, string reason, CancellationToken ct);
+    /// <summary>Attaches a recorded offer to one released request after checking its invited supplier and product version.</summary>
+    Task<InventoryResult<SupplierOfferInfo>> AttachOfferAsync(CatalogActor actor, BranchScope scope, Guid requestId, Guid offerId, CancellationToken ct);
+    /// <summary>Compares only eligible offers explicitly attached to a released request.</summary>
+    Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareRepliesAsync(BranchScope scope, Guid requestId, DateOnly date, CancellationToken ct);
     /// <summary>Lists the latest 500 requisitions for a product in the branch.</summary>
     Task<InventoryResult<IReadOnlyList<ProcurementRequestInfo>>> ListRequestsAsync(BranchScope scope, Guid productId, CancellationToken ct);
 }
@@ -91,5 +95,23 @@ public sealed class ProcurementService(ILocalIdentity identity, IProcurementRepo
         if (s is null) return new(InventoryStatus.Denied, null);
         if (productId == Guid.Empty) return new(InventoryStatus.Invalid, null);
         return await repository.ListRequestsAsync(s.Installation.Scope, productId, ct);
+    }
+
+    /// <summary>Associates a recorded quote with an authorized released request; does not place an order.</summary>
+    public async Task<InventoryResult<SupplierOfferInfo>> AttachOfferAsync(string token, Guid requestId, Guid offerId, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (requestId == Guid.Empty || offerId == Guid.Empty) return new(InventoryStatus.Invalid, null);
+        return await repository.AttachOfferAsync(Actor(s), s.Installation.Scope, requestId, offerId, ct);
+    }
+
+    /// <summary>Compares eligible replies for the requested quantity and date without mixing unrelated quotes.</summary>
+    public async Task<InventoryResult<IReadOnlyList<SupplierOfferInfo>>> CompareRepliesAsync(string token, Guid requestId, DateOnly date, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (requestId == Guid.Empty || date == default) return new(InventoryStatus.Invalid, null);
+        return await repository.CompareRepliesAsync(s.Installation.Scope, requestId, date, ct);
     }
 }
