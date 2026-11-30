@@ -54,6 +54,20 @@
       <Button x:Name="CatalogSignIn" Content="Ir a cuenta y sucursal" Click="CatalogSignIn_Click"/>
       <ProgressRing x:Name="CatalogProgress" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Left"/>
       <StackPanel x:Name="CatalogWorkspace" Visibility="Collapsed" Spacing="12">
+       <Border x:Name="QuickProductPanel" Visibility="Collapsed" Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Spacing="10">
+         <TextBlock Text="Alta rápida · producto con precio" Style="{StaticResource SubtitleTextBlockStyle}"/>
+         <TextBlock Text="Crea producto, departamento y precio de Menudeo en una operación. Precios netos antes de impuestos. Existencias iniciales por separado." TextWrapping="Wrap"/>
+         <TextBox x:Name="QuickCode" Header="Código de barras o SKU" MaxLength="64"/>
+         <TextBox x:Name="QuickName" Header="Nombre del producto" MaxLength="200"/>
+         <TextBox x:Name="QuickDepartment" Header="Departamento" MaxLength="100"/>
+         <ComboBox x:Name="QuickUnit" Header="Unidad de venta y almacén" SelectedIndex="0"><ComboBoxItem Content="Pieza"/><ComboBoxItem Content="Kilogramo"/><ComboBoxItem Content="Litro"/><ComboBoxItem Content="Metro"/></ComboBox>
+         <TextBox x:Name="QuickCost" Header="Costo neto unitario (MXN)" InputScope="Number"/>
+         <TextBox x:Name="QuickSalePrice" Header="Precio neto unitario (MXN)" InputScope="Number"/>
+         <Button Content="Crear producto con precio" Style="{StaticResource AccentButtonStyle}" Click="QuickProduct_Click"/>
+         <InfoBar x:Name="QuickFeedback" IsOpen="False" IsClosable="True"/>
+        </StackPanel>
+       </Border>
        <TextBox x:Name="CatalogQuery" Header="Buscar por nombre, SKU o código de barras" MaxLength="200"/>
        <CheckBox x:Name="CatalogInactive" Content="Incluir productos inactivos" Visibility="Collapsed"/>
        <Button Content="Buscar productos" Click="CatalogSearch_Click"/>

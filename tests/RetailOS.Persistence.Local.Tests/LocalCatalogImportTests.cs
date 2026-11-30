@@ -16,7 +16,7 @@ public sealed class LocalCatalogImportTests
     private const string Header = "sku,nombre,departamento,unidad,codigo,costo,precio\n";
     [TestCleanup] public void Cleanup() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
-    private async Task<(LocalIdentityStore Identity, string Token, CatalogService Catalog, PriceBookService Prices, CatalogImportService Import, Guid List)> Setup()
+    private async Task<(LocalIdentityStore Identity, string Token, CatalogService Catalog, PriceBookService Prices, CatalogImportService Import, Guid List)> Setup(bool createList = true)
     {
         var identity = new LocalIdentityStore(Path.Combine(folder, "identity.db"));
         await identity.InitializeAsync();
@@ -26,7 +26,7 @@ public sealed class LocalCatalogImportTests
         await store.InitializeAsync();
         var catalog = new CatalogService(identity, new LocalCatalogRepository(store));
         var prices = new PriceBookService(identity, new LocalPriceBook(store));
-        var list = (await prices.CreateListAsync(token, "Menudeo")).Value!.Id;
+        var list = createList ? (await prices.CreateListAsync(token, "Menudeo")).Value!.Id : Guid.Empty;
         return (identity, token, catalog, prices, new CatalogImportService(identity, new LocalCatalogImport(store)), list);
     }
 
@@ -60,5 +60,36 @@ public sealed class LocalCatalogImportTests
         var cashier = (await identity.LoginAsync("cashier", Password)).Session!.Token;
         Assert.AreEqual(CatalogStatus.Denied, (await import.ImportNewAsync(cashier, list, Header + "X,X,Demo,pza,Y,10,20", .3m)).Status);
         Assert.AreEqual(CatalogStatus.Invalid, (await import.ImportNewAsync(token, list, Header + "X,X,Demo,pza,Y,-10,20", .3m)).Status);
+    }
+    [TestMethod]
+    public async Task QuickProductCreatesDefaultListAndSaleReadyProductAtomically()
+    {
+        var (_, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("00123", "Jamón", "Cremería", "kg", 120m, 180m);
+        Assert.AreEqual(CatalogStatus.Success, (await import.CreateQuickAsync(token, draft)).Status);
+        var product = (await catalog.SearchAsync(token, "00123")).Value!.Single();
+        var list = (await prices.ListsAsync(token)).Value!.Single();
+        Assert.AreEqual("Menudeo", list.Name);
+        var quote = (await prices.QuoteAsync(token, product.Product.Id, list.Id, .75m)).Value!;
+        Assert.AreEqual(180m, quote.UnitPrice);
+        Assert.IsFalse(quote.RequiresApproval);
+        Assert.AreEqual(CatalogStatus.Duplicate, (await import.CreateQuickAsync(token, draft with { Department = "Otro" })).Status);
+        Assert.AreEqual(1, (await catalog.ListDepartmentsAsync(token)).Value!.Count);
+        Assert.AreEqual(1, (await prices.ListsAsync(token)).Value!.Count);
+    }
+
+    [TestMethod]
+    public async Task QuickProductRejectsInvalidAndUnauthorizedRequestsWithoutCreatingList()
+    {
+        var (identity, token, catalog, prices, import, _) = await Setup(false);
+        var draft = new QuickProductDraft("00123", "Jamón", "Cremería", "kg", 120m, 180m);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { SalePrice = 0 })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Unit = "unknown" })).Status);
+        Assert.AreEqual(CatalogStatus.Invalid, (await import.CreateQuickAsync(token, draft with { Cost = -1 })).Status);
+        await identity.CreateUserAsync(token, new("cashier", Password, LocalRole.Cashier));
+        var cashier = (await identity.LoginAsync("cashier", Password)).Session!.Token;
+        Assert.AreEqual(CatalogStatus.Denied, (await import.CreateQuickAsync(cashier, draft)).Status);
+        Assert.AreEqual(0, (await prices.ListsAsync(token)).Value!.Count);
+        Assert.AreEqual(0, (await catalog.SearchAsync(token, "")).Value!.Count);
     }
 }
