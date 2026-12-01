@@ -9,11 +9,15 @@ public sealed record SupplierPayableDraft(Guid Id, Guid ReceiptId, string Refere
 /// <summary>Records a payment already made outside RetailOS; amounts are net MXN in this training cut.</summary>
 public sealed record SupplierPaymentDraft(Guid Id, Guid PayableId, decimal Amount, DateOnly PaidOn, string Method, string Reference);
 public sealed record SupplierPaymentInfo(Guid Id, decimal Amount, DateOnly PaidOn, string Method, string Reference, Guid RecordedBy);
+/// <summary>Explicit supplier credit note, net MXN, for one physical return and its original payable.</summary>
+public sealed record SupplierCreditDraft(Guid Id, Guid PayableId, Guid ReturnId, string Reference, DateOnly IssueDate, decimal Amount);
+public sealed record SupplierCreditInfo(Guid Id, Guid ReturnId, string Reference, DateOnly IssueDate, decimal Amount, Guid RecordedBy);
 public sealed record SupplierPayableInfo(Guid Id, Guid ReceiptId, Guid OrderId, Guid SupplierId, string SupplierName,
-    string Reference, DateOnly IssueDate, DateOnly DueDate, decimal NetAmount, IReadOnlyList<SupplierPaymentInfo> Payments)
+    string Reference, DateOnly IssueDate, DateOnly DueDate, decimal NetAmount, IReadOnlyList<SupplierPaymentInfo> Payments, IReadOnlyList<SupplierCreditInfo>? Credits = null)
 {
     public decimal Paid => Payments.Sum(x => x.Amount);
-    public decimal Balance => NetAmount - Paid;
+    public decimal Credited => Credits?.Sum(x => x.Amount) ?? 0m;
+    public decimal Balance => NetAmount - Paid - Credited;
 }
 public interface ISupplierPayableRepository
 {
@@ -21,6 +25,8 @@ public interface ISupplierPayableRepository
     Task<InventoryResult<SupplierPayableInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierPayableDraft draft, CancellationToken ct);
     /// <summary>Records an external payment, without touching cash drawer or inventory.</summary>
     Task<InventoryResult<SupplierPayableInfo>> PayAsync(CatalogActor actor, BranchScope scope, SupplierPaymentDraft draft, CancellationToken ct);
+    /// <summary>Applies one confirmed credit against the original payable, never exceeding its outstanding balance.</summary>
+    Task<InventoryResult<SupplierPayableInfo>> CreditAsync(CatalogActor actor, BranchScope scope, SupplierCreditDraft draft, CancellationToken ct);
     /// <summary>Lists supplier obligations and their payments in the authorized branch.</summary>
     Task<IReadOnlyList<SupplierPayableInfo>> ListAsync(BranchScope scope, CancellationToken ct);
 }
@@ -55,5 +61,17 @@ public sealed class SupplierPayableService(ILocalIdentity identity, ISupplierPay
     {
         var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
         return s is null ? new(InventoryStatus.Denied, null) : new(InventoryStatus.Success, await repository.ListAsync(s.Installation.Scope, ct));
+    }
+
+    /// <summary>Records an already issued supplier credit note for a recorded return; no cash or inventory movement.</summary>
+    public async Task<InventoryResult<SupplierPayableInfo>> CreditAsync(string token, SupplierCreditDraft draft, CancellationToken ct = default)
+    {
+        var s = await identity.AuthorizeAsync(token, LocalPermission.ManagePurchasing, ct);
+        if (s is null) return new(InventoryStatus.Denied, null);
+        if (draft is null || draft.Id == Guid.Empty || draft.PayableId == Guid.Empty || draft.ReturnId == Guid.Empty ||
+            !Text(draft.Reference, 100) || draft.IssueDate == default || !Money(draft.Amount))
+            return new(InventoryStatus.Invalid, null);
+        return await repository.CreditAsync(new(s.Installation.Scope.TenantId, s.UserId), s.Installation.Scope,
+            draft with { Reference = draft.Reference.Trim().ToUpperInvariant() }, ct);
     }
 }

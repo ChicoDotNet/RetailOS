@@ -2,7 +2,7 @@
 
 Plataforma de operación comercial para México: POS offline-first, administración centralizada opcional y UX de escritorio moderna. Enfoque inicial: retail, alimentos perecederos y comercios de proximidad. Evolución a cadenas y multiempresa.
 
-**Estado:** I12: POS de entrenamiento, 70 plugins, 201 plantillas; distribución/QA piloto pendientes. I13a–f integrados en dev; QA físico LAN pendiente. I14a–j integrados; candidato I14k/l: proveedores asociados, requisiciones y respuestas de cotización. Visión: hacer que el software poderoso resulte obvio.
+**Estado:** I12: POS de entrenamiento, 70 plugins, 201 plantillas; distribución/QA piloto pendientes. I13a–f integrados en dev; QA físico LAN pendiente. I14a–l integrados; candidato I14m: devoluciones físicas y notas de crédito. Visión: hacer que el software poderoso resulte obvio.
 
 ## Documentación
 - [Operación del servicio local de sucursal](docs/operations/branch-service.md)
@@ -54,3 +54,6 @@ Cotizaciones manuales por producto/proveedor, comparación por fecha/cantidad, p
 
 ### I14k/l — Requisiciones y solicitudes de cotización
 Asociación independiente SKU/proveedor, solicitud interna de un producto con 1–50 destinatarios, liberación/cierre/cancelación auditados, texto para envío manual, vinculación de respuestas y comparación por solicitud. [Alcance y QA](docs/iterations/I14-procurement-requests.md). No se envían mensajes ni se crean órdenes automáticamente.
+
+### I14m — Devoluciones a proveedores (candidato)
+Devolución de una partida de recepción en unidad histórica, salida compensatoria en inventario y nota de crédito neta confirmada por separado. [Alcance y QA](docs/iterations/I14-supplier-returns.md). No emite ni valida CFDI, no ejecuta pagos ni gestiona saldos a favor todavía.

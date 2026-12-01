@@ -88,6 +88,7 @@ public sealed partial class MainWindow
         await Task.Run(() => store.InitializeAsync());
         inventory = new InventoryPurchasingService(identity, new LocalInventoryPurchasing(store));
         supplierPayables = new SupplierPayableService(identity, new LocalSupplierPayables(store));
+        supplierReturns = new SupplierReturnService(identity, new LocalSupplierReturns(store));
         sourcing = new SupplierSourcingService(identity, new LocalSupplierSourcing(store));
         procurement = new ProcurementService(identity, new LocalProcurement(store));
         return inventory;

@@ -246,6 +246,15 @@
          <Button Content="Consultar recepciones de esta orden" Click="PurchaseReceiptHistory_Click"/>
          <ListView x:Name="PurchaseReceiptList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="PurchaseReceiptSelection_Changed" AutomationProperties.Name="Recepciones registradas"/>
          <TextBlock x:Name="PurchaseReceiptDetails" TextWrapping="Wrap"/>
+         <TextBlock Text="Devolución física a proveedor" FontWeight="SemiBold"/>
+         <TextBlock Text="Selecciona una recepción y partida. Registra solo mercancía efectivamente devuelta; no reduce automáticamente la cuenta por pagar." TextWrapping="Wrap"/>
+         <ComboBox x:Name="SupplierReturnLine" Header="Partida de recepción" DisplayMemberPath="Label" HorizontalAlignment="Stretch"/>
+         <TextBox x:Name="SupplierReturnQuantity" Header="Cantidad en unidad de compra histórica" InputScope="Number"/>
+         <TextBox x:Name="SupplierReturnReason" Header="Motivo" MaxLength="250"/>
+         <Button Content="Registrar devolución física" Click="SupplierReturnRecord_Click"/>
+         <Button Content="Consultar devoluciones de la recepción" Click="SupplierReturnHistory_Click"/>
+         <ListView x:Name="SupplierReturnList" MaxHeight="180" DisplayMemberPath="Label" SelectionChanged="SupplierReturnSelection_Changed"/>
+         <TextBlock x:Name="SupplierReturnSummary" TextWrapping="Wrap"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -267,6 +276,12 @@
          <TextBox x:Name="PayablePaymentMethod" Header="Medio del abono (ej. Transferencia)" MaxLength="40"/>
          <TextBox x:Name="PayablePaymentReference" Header="Referencia del abono" MaxLength="100"/>
          <Button Content="Registrar abono externo" Click="PayablePayment_Click"/>
+         <TextBlock Text="Nota de crédito confirmada por proveedor" FontWeight="SemiBold"/>
+         <TextBlock Text="Selecciona la cuenta original y una devolución de la recepción. Solo registra el importe neto confirmado, sin transferencias ni movimientos de caja." TextWrapping="Wrap"/>
+         <TextBox x:Name="SupplierCreditReference" Header="Referencia de nota de crédito" MaxLength="100"/>
+         <TextBox x:Name="SupplierCreditDate" Header="Fecha de emisión (AAAA-MM-DD)" MaxLength="10"/>
+         <TextBox x:Name="SupplierCreditAmount" Header="Importe neto confirmado (MXN)" InputScope="Number"/>
+         <Button Content="Aplicar nota de crédito" Click="SupplierCreditRecord_Click"/>
         </StackPanel>
        </Border>
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
