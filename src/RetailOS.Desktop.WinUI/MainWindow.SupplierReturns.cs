@@ -96,7 +96,7 @@ public sealed partial class MainWindow
     private async void SupplierCreditRecord_Click(object sender, RoutedEventArgs args)
     {
         if (!inventoryCanManage || inventoryBusy || PayableList.SelectedItem is not PayableDisplay account ||
-            SupplierReturnList.SelectedItem is not ReturnDisplay selected || account.Account.ReceiptId != selected.Return.ReceiptId ||
+            SupplierReturnList.SelectedItem is not ReturnDisplay selected || !account.Account.ReceiptIds.Contains(selected.Return.ReceiptId) ||
             !TryPurchaseDate(SupplierCreditDate.Text, out var issue) || !TryInventoryNumber(SupplierCreditAmount.Text, out var amount))
         { InventoryFeedback.Text = "Selecciona cuenta y devolución de la misma recepción; captura fecha, referencia e importe."; return; }
         var draft = new SupplierCreditDraft(pendingSupplierCredit?.Id ?? Guid.NewGuid(), account.Account.Id, selected.Return.Id,

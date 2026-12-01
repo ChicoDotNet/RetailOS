@@ -16,6 +16,14 @@ internal static class SupplierPayableModel
             b.HasOne<PurchaseReceiptRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.ReceiptId }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<SupplierRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<SupplierPayableReceiptRow>(b =>
+        {
+            b.ToTable("SupplierPayableReceipts");
+            b.HasKey(x => new { x.TenantId, x.BranchId, x.ReceiptId });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.PayableId });
+            b.HasOne<SupplierPayableRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.PayableId }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PurchaseReceiptRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.BranchId, x.ReceiptId }).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<SupplierCreditRow>(b =>
         {
             b.ToTable("SupplierCredits");
@@ -77,4 +85,12 @@ internal sealed class SupplierCreditRow
     public decimal Amount { get; set; }
     public Guid RecordedBy { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
+}
+
+internal sealed class SupplierPayableReceiptRow
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid ReceiptId { get; set; }
+    public Guid PayableId { get; set; }
 }

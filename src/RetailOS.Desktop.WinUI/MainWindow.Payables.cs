@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     {
         pendingSupplierPayable = null; pendingSupplierPayment = null;
         ResetSupplierReturnWorkspace();
-        PurchaseReceiptList.ItemsSource = null; PurchaseReceiptDetails.Text = "";
+        PurchaseReceiptList.ItemsSource = null; PayableAdditionalReceipts.ItemsSource = null; PurchaseReceiptDetails.Text = "";
         PayableReceiptSelection.Text = "Selecciona una recepción de la orden anterior.";
         PayableList.ItemsSource = null; PayableTotals.Text = ""; PayableDetails.Text = "";
         PayableReference.Text = PayableIssueDate.Text = PayableDueDate.Text = PayableAmount.Text = "";
@@ -47,6 +47,7 @@ public sealed partial class MainWindow
     {
         if (!initialized) return;
         ResetReturnSelection();
+        PayableAdditionalReceipts.ItemsSource = null;
         if (PurchaseReceiptList.SelectedItem is not ReceiptDisplay row)
         { PurchaseReceiptDetails.Text = ""; PayableReceiptSelection.Text = "Selecciona una recepción de la orden anterior."; return; }
         var receipt = row.Receipt;
@@ -56,8 +57,17 @@ public sealed partial class MainWindow
         PurchaseReceiptDetails.Text = string.Join("\n", receipt.Lines.Select(x =>
             $"{names?.GetValueOrDefault(x.OrderLineId) ?? x.ProductId.ToString("D")} · {x.PurchaseQuantity:G29} {x.PurchaseUnit} · neto {x.NetTotal.ToString("C2", culture)}"));
         PayableReceiptSelection.Text = $"Recepción {receipt.Id:D} · neto recibido {receipt.NetTotal.ToString("C2", culture)}";
+        PayableAdditionalReceipts.ItemsSource = (PurchaseReceiptList.ItemsSource as ReceiptDisplay[] ?? [])
+            .Where(x => x.Receipt.Id != receipt.Id).ToArray();
         if (pendingSupplierPayable is null)
             PayableAmount.Text = receipt.NetTotal.ToString("0.00", culture);
+    }
+
+    private void PayableAdditionalReceipts_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (!initialized || pendingSupplierPayable is not null || PurchaseReceiptList.SelectedItem is not ReceiptDisplay primary) return;
+        var net = primary.Receipt.NetTotal + PayableAdditionalReceipts.SelectedItems.OfType<ReceiptDisplay>().Sum(x => x.Receipt.NetTotal);
+        PayableAmount.Text = net.ToString("0.00", culture);
     }
 
     private static bool TryPurchaseDate(string value, out DateOnly date) =>
@@ -70,9 +80,12 @@ public sealed partial class MainWindow
             !TryPurchaseDate(PayableIssueDate.Text, out var issue) || !TryPurchaseDate(PayableDueDate.Text, out var due) ||
             !TryInventoryNumber(PayableAmount.Text, out var amount))
         { InventoryFeedback.Text = "Selecciona recepción, fechas ISO e importe neto exacto."; return; }
+        var extra = PayableAdditionalReceipts.SelectedItems.OfType<ReceiptDisplay>().Select(x => x.Receipt.Id).OrderBy(x => x).ToArray();
         var draft = new SupplierPayableDraft(pendingSupplierPayable?.Id ?? Guid.NewGuid(), row.Receipt.Id,
-            PayableReference.Text.Trim().ToUpperInvariant(), issue, due, amount);
-        if (pendingSupplierPayable is not null && pendingSupplierPayable != draft)
+            PayableReference.Text.Trim().ToUpperInvariant(), issue, due, amount, extra);
+        if (pendingSupplierPayable is { } pending &&
+            (pending != (draft with { AdditionalReceiptIds = pending.AdditionalReceiptIds }) ||
+             !(pending.AdditionalReceiptIds ?? []).SequenceEqual(extra)))
         { InventoryFeedback.Text = "Hay una cuenta pendiente de confirmar. Repite los datos originales sin modificarlos."; return; }
         await RunInventoryAsync(async (service, token) =>
         {
@@ -84,6 +97,7 @@ public sealed partial class MainWindow
             if (result.Status is InventoryStatus.Success or InventoryStatus.AlreadyRecorded)
             {
                 PayableReference.Text = PayableIssueDate.Text = PayableDueDate.Text = "";
+                PayableAdditionalReceipts.SelectedItems.Clear();
                 await RefreshPayablesAsync(accounting, token, result.Value!.Id);
             }
             InventoryFeedback.Text = InventoryMessage(result.Status, "Cuenta neta conciliada; no se ejecutó ningún pago.");
@@ -119,6 +133,7 @@ public sealed partial class MainWindow
         if (PayableList.SelectedItem is not PayableDisplay row) { PayableDetails.Text = ""; return; }
         var account = row.Account;
         PayableDetails.Text = $"Factura {account.Reference} · neto {account.NetAmount.ToString("C2", culture)} · pagado {account.Paid.ToString("C2", culture)} · créditos {account.Credited.ToString("C2", culture)} · saldo {account.Balance.ToString("C2", culture)}"
+            + "\nRecepciones: " + string.Join(", ", account.ReceiptIds.Select(x => x.ToString("D")))
             + "\n" + string.Join("\n", account.Payments.Select(x => $"{x.PaidOn:yyyy-MM-dd} · {x.Method} · {x.Reference} · {x.Amount.ToString("C2", culture)}"))
             + "\n" + string.Join("\n", (account.Credits ?? []).Select(x => $"Crédito {x.IssueDate:yyyy-MM-dd} · {x.Reference} · {x.Amount.ToString("C2", culture)}"));
     }

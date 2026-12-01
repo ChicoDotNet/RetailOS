@@ -745,4 +745,80 @@ public sealed class LocalInventoryPurchasingTests
         Assert.AreEqual(12m, (await service.GetStockAsync(owner, p.Id)).Value!.Quantity);
         Assert.AreEqual(6, (await store.GetPendingAsync(scope)).Count);
     }
+
+    /// <summary>Reconciles multiple receipts exactly once and applies a return credit from any included receipt.</summary>
+    [TestMethod]
+    public async Task MultiReceiptPayableRejectsOverlapAndAcceptsSecondaryReturnCredit()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var supplier = (await service.CreateSupplierAsync(owner, Supplier())).Value!;
+        var order = (await service.CreateOrderAsync(owner, Order(product, supplier.Id))).Value!;
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        foreach (var id in new[] { first, second })
+            Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+                new(id, order.Id, [new(order.Lines[0].Id, 1m)], default))).Status);
+        var accounting = new SupplierPayableService(identity, new LocalSupplierPayables(store));
+        var today = new DateOnly(2026, 12, 1);
+        var bill = new SupplierPayableDraft(Guid.NewGuid(), first, "MULTI-01", today, today.AddDays(30), 480m, [second]);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner, bill with { NetAmount = 479m })).Status);
+        Assert.AreEqual(InventoryStatus.Invalid, (await accounting.RecordAsync(owner, bill with { AdditionalReceiptIds = [first] })).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.RecordAsync(owner, bill)).Status);
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await accounting.RecordAsync(owner, bill)).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner, bill with { AdditionalReceiptIds = [], NetAmount = 240m })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner,
+            new(Guid.NewGuid(), second, "OTHER", today, today, 240m))).Status);
+        var returns = new SupplierReturnService(identity, new LocalSupplierReturns(store));
+        var returned = new SupplierReturnDraft(Guid.NewGuid(), second, order.Lines[0].Id, .5m, "Synthetic return");
+        Assert.AreEqual(InventoryStatus.Success, (await returns.RecordAsync(owner, returned)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.CreditAsync(owner,
+            new(Guid.NewGuid(), bill.Id, returned.Id, "NC-MULTI", today, 120m))).Status);
+        var reopened = new LocalStore(Path.Combine(folder, "store.db"));
+        await reopened.InitializeAsync();
+        var account = (await new SupplierPayableService(identity, new LocalSupplierPayables(reopened)).ListAsync(owner)).Value!.Single();
+        Assert.AreEqual(360m, account.Balance);
+        CollectionAssert.AreEquivalent(new[] { first, second }, account.ReceiptIds.ToArray());
+        Assert.AreEqual(3, (await store.GetPendingAsync(scope)).Count);
+    }
+
+    /// <summary>Backfills single-receipt invoices on upgrade and rejects cross-supplier or nonexistent receipt allocations.</summary>
+    [TestMethod]
+    public async Task PayableAllocationMigrationPreservesLegacyDebtAndRejectsMixedSuppliers()
+    {
+        var (identity, _, service, store, owner, scope, product) = await Setup();
+        var a = (await service.CreateSupplierAsync(owner, Supplier("Proveedor A"))).Value!;
+        var b = (await service.CreateSupplierAsync(owner, Supplier("Proveedor B"))).Value!;
+        var orderA = (await service.CreateOrderAsync(owner, Order(product, a.Id))).Value!;
+        var orderB = (await service.CreateOrderAsync(owner, Order(product, b.Id))).Value!;
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var foreignSupplier = Guid.NewGuid();
+        foreach (var id in new[] { first, second })
+            Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+                new(id, orderA.Id, [new(orderA.Lines[0].Id, 1m)], default))).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await service.ReceiveAsync(owner,
+            new(foreignSupplier, orderB.Id, [new(orderB.Lines[0].Id, 1m)], default))).Status);
+        var accounting = new SupplierPayableService(identity, new LocalSupplierPayables(store));
+        var today = new DateOnly(2026, 12, 1);
+        var legacy = new SupplierPayableDraft(Guid.NewGuid(), first, "LEGACY", today, today, 240m);
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.RecordAsync(owner, legacy)).Status);
+        Assert.AreEqual(InventoryStatus.Success, (await accounting.PayAsync(owner,
+            new(Guid.NewGuid(), legacy.Id, 100m, today, "Transferencia", "P-LEGACY"))).Status);
+        var options = new DbContextOptionsBuilder<LocalDbContext>()
+            .UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                { DataSource = Path.Combine(folder, "store.db"), Pooling = false, ForeignKeys = true }.ToString()).Options;
+        await using (var previous = new LocalDbContext(options))
+            await previous.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync("20261130091000_AddSupplierCredits");
+        await store.InitializeAsync();
+        var restored = (await accounting.ListAsync(owner)).Value!.Single();
+        Assert.AreEqual(140m, restored.Balance);
+        Assert.AreEqual(first, restored.ReceiptIds.Single());
+        Assert.AreEqual(InventoryStatus.AlreadyRecorded, (await accounting.RecordAsync(owner, legacy)).Status);
+        var bill = new SupplierPayableDraft(Guid.NewGuid(), second, "MULTI-B", today, today, 480m, [foreignSupplier]);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner, bill)).Status);
+        Assert.AreEqual(InventoryStatus.NotFound, (await accounting.RecordAsync(owner, bill with { AdditionalReceiptIds = [Guid.NewGuid()] })).Status);
+        Assert.AreEqual(InventoryStatus.Conflict, (await accounting.RecordAsync(owner, bill with { AdditionalReceiptIds = [first] })).Status);
+        Assert.AreEqual(1, (await accounting.ListAsync(owner)).Value!.Count);
+        Assert.AreEqual(3, (await store.GetPendingAsync(scope)).Count);
+    }
 }

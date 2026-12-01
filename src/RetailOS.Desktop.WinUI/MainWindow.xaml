@@ -260,8 +260,10 @@
        <Border Padding="16" CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
          <TextBlock Text="Cuentas por pagar · entrenamiento" Style="{StaticResource SubtitleTextBlockStyle}"/>
-         <TextBlock Text="Conciliación neta en MXN de una factura manual contra una recepción registrada. No valida CFDI ni ejecuta pagos. No incluye impuestos." TextWrapping="Wrap"/>
+         <TextBlock Text="Conciliación neta en MXN de una factura manual contra una o varias recepciones completas de la orden seleccionada. No valida CFDI ni ejecuta pagos. No incluye impuestos." TextWrapping="Wrap"/>
          <TextBlock x:Name="PayableReceiptSelection" Text="Selecciona una recepción de la orden anterior." TextWrapping="Wrap"/>
+         <TextBlock Text="Recepciones adicionales de esta orden (opcional)" TextWrapping="Wrap"/>
+         <ListView x:Name="PayableAdditionalReceipts" MaxHeight="180" SelectionMode="Multiple" DisplayMemberPath="Label" SelectionChanged="PayableAdditionalReceipts_Changed" AutomationProperties.Name="Recepciones adicionales de la factura"/>
          <TextBox x:Name="PayableReference" Header="Referencia de factura / documento" MaxLength="100"/>
          <TextBox x:Name="PayableIssueDate" Header="Fecha de emisión (AAAA-MM-DD)" MaxLength="10"/>
          <TextBox x:Name="PayableDueDate" Header="Fecha de vencimiento (AAAA-MM-DD)" MaxLength="10"/>

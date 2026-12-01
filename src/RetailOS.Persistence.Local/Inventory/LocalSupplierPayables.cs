@@ -22,44 +22,65 @@ public sealed class LocalSupplierPayables(LocalStore store) : ISupplierPayableRe
     private static IQueryable<SupplierCreditRow> Credits(LocalDbContext db, BranchScope scope) =>
         db.Set<SupplierCreditRow>().Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId);
 
+    private static IQueryable<SupplierPayableReceiptRow> Allocations(LocalDbContext db, BranchScope scope) =>
+        db.Set<SupplierPayableReceiptRow>().Where(x => x.TenantId == scope.TenantId && x.BranchId == scope.BranchId);
+
     /// <inheritdoc/>
     public async Task<InventoryResult<SupplierPayableInfo>> RecordAsync(CatalogActor actor, BranchScope scope, SupplierPayableDraft draft, CancellationToken ct)
     {
         ValidateScope(actor, scope);
         await using var db = store.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var ids = new[] { draft.ReceiptId }.Concat(draft.AdditionalReceiptIds ?? []).ToArray();
+        if (ids.Length > 50 || ids.Any(x => x == Guid.Empty) || ids.Distinct().Count() != ids.Length)
+            return new(InventoryStatus.Invalid, null);
         var prior = await Scoped(db, scope).AsNoTracking().SingleOrDefaultAsync(x => x.Id == draft.Id, ct);
         if (prior is not null)
         {
             if (prior.RecordedBy != actor.UserId || prior.ReceiptId != draft.ReceiptId || prior.Reference != draft.Reference ||
                 prior.IssueDate != draft.IssueDate || prior.DueDate != draft.DueDate || prior.NetAmount != draft.NetAmount)
                 return new(InventoryStatus.Conflict, null);
+            var allocated = await Allocations(db, scope).Where(x => x.PayableId == prior.Id).Select(x => x.ReceiptId).ToListAsync(ct);
+            if (!allocated.ToHashSet().SetEquals(ids)) return new(InventoryStatus.Conflict, null);
             return new(InventoryStatus.AlreadyRecorded, await InfoAsync(db, scope, prior, ct));
         }
-        var receipt = await db.PurchaseReceipts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
-            x.BranchId == scope.BranchId && x.ReceiptId == draft.ReceiptId, ct);
-        if (receipt is null) return new(InventoryStatus.NotFound, null);
-        var order = await db.PurchaseOrders.AsNoTracking().SingleAsync(x => x.TenantId == scope.TenantId &&
-            x.BranchId == scope.BranchId && x.Id == receipt.OrderId, ct);
-        if (await Scoped(db, scope).AnyAsync(x => x.ReceiptId == draft.ReceiptId, ct) ||
+        var receipts = await (from r in db.PurchaseReceipts.AsNoTracking()
+                              join o in db.PurchaseOrders.AsNoTracking()
+                              on new { r.TenantId, r.BranchId, Id = r.OrderId } equals new { o.TenantId, o.BranchId, o.Id }
+                              where r.TenantId == scope.TenantId && r.BranchId == scope.BranchId && ids.Contains(r.ReceiptId)
+                              select new { r.ReceiptId, o.SupplierId }).ToListAsync(ct);
+        if (receipts.Count != ids.Length) return new(InventoryStatus.NotFound, null);
+        var supplierId = receipts[0].SupplierId;
+        if (receipts.Any(x => x.SupplierId != supplierId) ||
+            await Allocations(db, scope).AnyAsync(x => ids.Contains(x.ReceiptId), ct) ||
             await db.Set<SupplierPayableRow>().AnyAsync(x => x.TenantId == scope.TenantId &&
-                x.SupplierId == order.SupplierId && x.Reference == draft.Reference, ct))
+                x.SupplierId == supplierId && x.Reference == draft.Reference, ct))
             return new(InventoryStatus.Conflict, null);
         var amounts = await (from r in db.PurchaseReceiptLines.AsNoTracking()
                              join o in db.PurchaseOrderLines.AsNoTracking()
                              on new { r.TenantId, r.BranchId, r.OrderId, LineId = r.OrderLineId }
                              equals new { o.TenantId, o.BranchId, o.OrderId, o.LineId }
-                             where r.TenantId == scope.TenantId && r.BranchId == scope.BranchId && r.ReceiptId == receipt.ReceiptId
-                             select new { r.PurchaseQuantity, o.UnitCostPerPurchaseUnit }).ToListAsync(ct);
+                             where r.TenantId == scope.TenantId && r.BranchId == scope.BranchId && ids.Contains(r.ReceiptId)
+                             select new { r.ReceiptId, r.PurchaseQuantity, o.UnitCostPerPurchaseUnit }).ToListAsync(ct);
         decimal net;
-        try { net = decimal.Round(amounts.Sum(x => x.PurchaseQuantity * x.UnitCostPerPurchaseUnit), 2, MidpointRounding.AwayFromZero); }
+        try
+        {
+            if (amounts.Select(x => x.ReceiptId).Distinct().Count() != ids.Length)
+                return new(InventoryStatus.Conflict, null);
+            net = amounts.GroupBy(x => x.ReceiptId).Sum(g =>
+                decimal.Round(g.Sum(x => x.PurchaseQuantity * x.UnitCostPerPurchaseUnit), 2, MidpointRounding.AwayFromZero));
+        }
         catch (OverflowException) { return new(InventoryStatus.Invalid, null); }
         if (net <= 0m || net != draft.NetAmount) return new(InventoryStatus.Conflict, null);
         var row = new SupplierPayableRow { TenantId = scope.TenantId, BranchId = scope.BranchId, Id = draft.Id,
-            ReceiptId = draft.ReceiptId, SupplierId = order.SupplierId, Reference = draft.Reference,
+            ReceiptId = draft.ReceiptId, SupplierId = supplierId, Reference = draft.Reference,
             IssueDate = draft.IssueDate, DueDate = draft.DueDate, NetAmount = draft.NetAmount,
             RecordedBy = actor.UserId, RecordedAtUtc = DateTimeOffset.UtcNow };
         db.Set<SupplierPayableRow>().Add(row);
+        db.Set<SupplierPayableReceiptRow>().AddRange(ids.Select(id => new SupplierPayableReceiptRow
+        {
+            TenantId = scope.TenantId, BranchId = scope.BranchId, ReceiptId = id, PayableId = row.Id
+        }));
         try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
         catch (DbUpdateException) { return new(InventoryStatus.Conflict, null); }
         return new(InventoryStatus.Success, await InfoAsync(db, scope, row, ct));
@@ -112,7 +133,8 @@ public sealed class LocalSupplierPayables(LocalStore store) : ISupplierPayableRe
         var returned = await db.Set<SupplierReturnRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == scope.TenantId &&
             x.BranchId == scope.BranchId && x.Id == draft.ReturnId, ct);
         if (returned is null) return new(InventoryStatus.NotFound, null);
-        if (returned.ReceiptId != row.ReceiptId || returned.NetAmount != draft.Amount ||
+        if (!await Allocations(db, scope).AnyAsync(x => x.PayableId == row.Id && x.ReceiptId == returned.ReceiptId, ct) ||
+            returned.NetAmount != draft.Amount ||
             await Credits(db, scope).AnyAsync(x => x.ReturnId == returned.Id, ct) ||
             await db.Set<SupplierCreditRow>().AnyAsync(x => x.TenantId == scope.TenantId &&
                 x.SupplierId == row.SupplierId && x.Reference == draft.Reference, ct))
@@ -145,10 +167,11 @@ public sealed class LocalSupplierPayables(LocalStore store) : ISupplierPayableRe
         var supplier = await db.Suppliers.AsNoTracking().SingleAsync(x => x.TenantId == scope.TenantId && x.Id == row.SupplierId, ct);
         var payments = await Payments(db, scope).AsNoTracking().Where(x => x.PayableId == row.Id).ToListAsync(ct);
         var credits = await Credits(db, scope).AsNoTracking().Where(x => x.PayableId == row.Id).ToListAsync(ct);
+        var allocated = await Allocations(db, scope).AsNoTracking().Where(x => x.PayableId == row.Id).Select(x => x.ReceiptId).ToListAsync(ct);
         return new(row.Id, row.ReceiptId, receipt.OrderId, row.SupplierId, supplier.Name, row.Reference,
             row.IssueDate, row.DueDate, row.NetAmount, payments.OrderBy(x => x.RecordedAtUtc).ThenBy(x => x.Id)
             .Select(x => new SupplierPaymentInfo(x.Id, x.Amount, x.PaidOn, x.Method, x.Reference, x.RecordedBy)).ToArray(),
             credits.OrderBy(x => x.RecordedAtUtc).ThenBy(x => x.Id)
-            .Select(x => new SupplierCreditInfo(x.Id, x.ReturnId, x.Reference, x.IssueDate, x.Amount, x.RecordedBy)).ToArray());
+            .Select(x => new SupplierCreditInfo(x.Id, x.ReturnId, x.Reference, x.IssueDate, x.Amount, x.RecordedBy)).ToArray(), allocated.OrderBy(x => x).ToArray());
     }
 }
