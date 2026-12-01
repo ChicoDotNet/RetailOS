@@ -1,5 +1,5 @@
 # RetailOS — bitácora de continuidad (I12/I13/I14)
-Actualizado: 30 nov 2026. Consultar GitHub antes de asumir HEAD.
+Actualizado: 1 dic 2026. Consultar GitHub antes de asumir HEAD.
 ## Retomar
 Leer AGENTS.md, README.md, docs/engineering/delivery.md, docs/product/roadmap.md, requirements.md, architecture/architecture.md y docs/iterations/I14-purchase-orders.md. Consultar dev, PR abiertos y CI por SHA; features desde dev, squash a dev tras gates, no main sin aceptación. TDD y comentarios XML obligatorios. Actualizar documentación/medición y no esperar cada CI para cortes independientes.
 ## Estado confirmado
@@ -54,3 +54,10 @@ PR [#39](https://github.com/ChicoDotNet/RetailOS/pull/39) abierto. 05596886 CI 4
 
 ## Evidencia de cierre — PR #40
 PR [#40](https://github.com/ChicoDotNet/RetailOS/pull/40) abierto. 0aa76acb CI 46387404276 success (log: 547/547 métodos públicos explícitos documentados, 163 pruebas aprobadas, cero fallos/omisiones; coverage union contract pasó, porcentajes específicos no inspeccionados). I14m.1 validado por CI completo; da24f009 crédito, cb4de46b/3f9b64de UI, 5adffd99 redondeo/tenant y HEAD final aún en validación al consultar. +3 cortes implementados, 1 con CI observado al redactar, 3 métodos nuevos, 14 previos integrados. No sustituye QA físico ni promoción a main.
+
+## Continuación I14n (estado más reciente)
+- PR #40 final f2b01fbc CI 46388327046 success, squash dev c57b4e88b0c2467cc923ad5793b9e7dbeacf15ab; CI integrado no observado. 17 cortes previos integrados.
+- Rama activa features/i14-multi-receipt-payables, desde c57b4e88. I14n.1 motor/migración 396c8eab; I14n.2 UI bc13fe9a; test-first 2977f5b9 (RED no observado), regresión 05ac2224; CI nuevo pendiente. Consultar PR y [alcance](../iterations/I14-multi-receipt-payables.md).
+- Inicio/cierre 11/48 (22.92%), 3 abiertas, 34 posteriores, 37 por cerrar. +3 cortes I14m integrados; +2 cortes I14n candidatos y +2 métodos de integración con XML. Sin cierre principal.
+- Motor permite 1–50 recibos completos mismo proveedor/sucursal; UI una orden. Backfill histórico y exclusividad por recibo; no partición ni diferencias, CFDI/IVA, pago, lotes ni saldo a favor. No downgrade de facturas multi-recepción, respaldo obligatorio. QA físico pendiente; no main.
+- Siguiente: confirmar CI por SHA, corregir y squash; I14o evaluación y I14p gastos, I15 costeo. I12/I13 aceptación externa sigue abierta. git fetch origin; git switch features/i14-multi-receipt-payables; git pull --ff-only; pwsh -File scripts/verify.ps1; pwsh -File scripts/run-hybrid.ps1. Solo datos sintéticos.
