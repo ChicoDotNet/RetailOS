@@ -137,7 +137,7 @@
 | RF099 | Comparar cotizaciones | Comparativa SKU integrada; comparativa por solicitud candidata |
 | RF100 | Órdenes de compra | Backlog |
 | RF101 | Recepciones parciales y totales | Backlog |
-| RF102 | Conciliación orden, recepción y factura | Backlog |
+| RF102 | Conciliación orden, recepción y factura | Candidato: factura neta contra varias recepciones completas |
 | RF103 | Devolución a proveedor | Candidato: salida por partida de recepción y nota de crédito explícita |
 | RF104 | Historial de costos | Backlog |
 | RF105 | Cuentas por pagar | Backlog |
@@ -459,3 +459,6 @@ RF104: historial de costos de compra por producto/proveedor desde recepciones re
 - Devolución física de una partida de recepción original, identificada por ReceiptId y OrderLineId; cantidad positiva en unidad histórica de compra, factor de conversión congelado y piezas base enteras. Exige ManagePurchasing y RecordInventory en la misma sesión y sucursal, motivo, actor y fecha. Producto de versión exacta compatible; cambios de versión requieren revisión. No superar cantidad originalmente recibida menos devoluciones previas ni existencia disponible. ID idempotente para mismo actor y contenido; conflicto si difiere. Salida PurchaseReturn, saldo, kárdex, fila de devolución y outbox atómicos. No reabrir orden, alterar recepción ni inferir lote físico: falta trazabilidad por lote I16. Neto histórico por diferencia de redondeo acumulado del recibo al centavo; sin impuestos. No alterar cuenta por pagar automáticamente.
 - Nota de crédito confirmada manualmente: una por devolución, vinculada a la cuenta de su recepción original, importe exacto positivo y referencia única por proveedor/tenant, fecha >= factura, actor y timestamp. No superar saldo vigente (factura original menos abonos y créditos); no modificar originales ni generar caja/inventario. El pago también respeta créditos. Reintento exacto por ID/actor idempotente. Si crédito supera saldo o no coincide, bloquear y conciliar fuera del sistema hasta implementar saldo a favor/reembolso, crédito parcial y facturas multi-recepción. No valida CFDI, impuestos, nota fiscal ni emite crédito.
 - UI selecciona recepción, partida y cantidad, confirma devolución física ya realizada; consulta historial; selecciona cuenta y devolución de misma recepción y confirma nota emitida. Muestra créditos y saldo; no mueve dinero. Pendientes solo en memoria; tras caída consultar historial antes de registrar otra operación.
+
+### I14n — Conciliación multi-recepción (RF102/105)
+1–50 recepciones completas, únicas y del mismo proveedor, tenant y sucursal; motor admite varias órdenes, UI selecciona de la orden visible. Factura neta exacta igual a suma de importes redondeados por recepción; una sola asignación por recibo, referencia única por proveedor/tenant, actor/folio idempotentes. Mantener ancla histórica y lista de folios; migrar asignaciones previas. Nota de crédito de cualquier recibo incluido con límite de saldo. No particionar recepción, IVA/CFDI, diferencia, pago automático ni movimiento de inventario/caja.
